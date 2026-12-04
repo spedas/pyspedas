@@ -778,6 +778,37 @@ class TplotMapFunctionTestCases(TplotMapTestCase):
         self.assertEqual(second.map_options["basemap"]["lat_0"], 65)
         self.assertEqual(second.map_options["fillcontinents"]["color"], "tan")
 
+    def test_zoom_existing_map(self):
+        first = tplot_map(view="North America", land_color="tan",
+                          range=(-4e6, -3e6, 4e6, 3e6), range_is_xy=True)
+        old_collections = list(first.ax.collections)
+        second = tplot_map(tmap=first, center=(-100, 40),
+                           range=(-2e6, -1e6, 2e6, 1e6), range_is_xy=True)
+
+        self.assertIs(second.ax, first.ax)
+        self.assertEqual(second.projparams["lon_0"], -100)
+        self.assertEqual(second.projparams["lat_0"], 40)
+        self.assertEqual(first.map_options["basemap"]["lon_0"], 260)
+        self.assertEqual(second.map_options["fillcontinents"]["color"], "tan")
+        self.assertTrue(old_collections)
+        self.assertTrue(all(artist.axes is None for artist in old_collections))
+        np.testing.assert_allclose(np.diff(second.ax.get_xlim()), [4e6])
+        np.testing.assert_allclose(np.diff(second.ax.get_ylim()), [2e6])
+
+    def test_change_view_and_projection_on_separate_axes(self):
+        first = tplot_map(view="North America")
+        _, ax = plt.subplots()
+        second = tplot_map(tmap=first, ax=ax, view="Northern Europe",
+                           projection="laea", range=(-40, 10, 80, 70))
+
+        self.assertIs(second.ax, ax)
+        self.assertEqual(second.projection, "laea")
+        self.assertEqual(second.projparams["lon_0"], 20)
+        np.testing.assert_allclose([second.llcrnrlon, second.llcrnrlat,
+                                    second.urcrnrlon, second.urcrnrlat],
+                                   [-40, 10, 80, 70])
+        self.assertTrue(first.ax.collections)
+
     def test_invalid_center_and_range(self):
         with self.assertRaises(ValueError):
             tplot_map(center=(0, 0, 0))
