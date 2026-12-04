@@ -13,6 +13,13 @@ except ImportError as exc:
     Basemap = object
     _basemap_import_error = exc
 
+_VIEW_CENTERS = {
+    "North America": (260, 50),
+    "Northern Europe": (20, 65),
+    "North Polar": (0, 90),
+    "South Polar": (0, -90),
+}
+
 
 class Tplot_Map_Param_Set():
     def __set_name__(self, owner, name):
@@ -188,6 +195,8 @@ class Tplot_Map(Basemap):
             ax:          Axes | None = None,
             option_dict: dict | None = None,
             override_defaults: bool = False,
+            *,
+            _redraw: bool = False,
             **basemap_kwargs):
 
         if _basemap_import_error is not None:
@@ -240,21 +249,10 @@ class Tplot_Map(Basemap):
         # If view is set, override basemap kwargs for centering position
         self.view = view
         if self.view is not None:
-            match self.view:
-                case "North America":
-                    self.map_options["basemap"]["lat_0"] = 50
-                    self.map_options["basemap"]["lon_0"] = 260
-                case "Northern Europe":
-                    self.map_options["basemap"]["lat_0"] = 65
-                    self.map_options["basemap"]["lon_0"] = 20
-                case "North Polar":
-                    self.map_options["basemap"]["lat_0"] = 90
-                    self.map_options["basemap"]["lon_0"] = 0
-                case "South Polar":
-                    self.map_options["basemap"]["lat_0"] = -90
-                    self.map_options["basemap"]["lon_0"] = 0
-                case _:
-                    raise ValueError(f'Received view = "{self.view}"; must be one of: "North America", "Northern Europe", "North Polar", "South Polar"')
+            if self.view not in _VIEW_CENTERS:
+                raise ValueError(f'Received view = "{self.view}"; must be one of: {", ".join(_VIEW_CENTERS)}')
+            lon, lat = _VIEW_CENTERS[self.view]
+            self.map_options["basemap"].update(lon_0=lon, lat_0=lat)
 
         if option_dict is None:
             option_dict = {}
@@ -288,7 +286,11 @@ class Tplot_Map(Basemap):
                     self.map_options[map_plottype]["ax"] = self.ax
                 if map_plottype in ["basemap","drawmapboundary","fillcontinents","drawcoastlines","drawcountries","drawmeridians","drawparallels","nightshade"]:
                     self._add_plot_feature(map_plottype)
+                    if map_plottype == "basemap" and _redraw:
+                        self.ax.clear()
             self._overwrite_params(map_plottype)
+        if _redraw:
+            self.set_axes_limits(ax=self.ax)
 
     # Display methods:
     def show(self):
@@ -1767,9 +1769,12 @@ def tplot_map(
     Parameters
     ----------
     tmap : Tplot_Map, optional
-        Existing Tplot_Map object to use as the basis for the
-        created Tplot_Map object. If none are provided, creates
-        new Tplot_Map object from scratch.
+        Existing map whose options provide defaults for the new map.
+        New view, center, projection, range and Basemap arguments override
+        inherited values. When reusing the existing axes, this clears their
+        artists before drawing the new map. Add paths, markers and caps again
+        to project them onto the new map, or pass another Axes to keep the
+        original plot visible.
     projection : str, optional
         Basemap projection parameter
     center : tuple of floats, optional
@@ -1867,11 +1872,10 @@ def tplot_map(
     }
     """
 
+    new_view = view is not None
     if tmap is not None:
         if ax is None:
             ax=tmap.ax
-        if option_dict is None:
-            option_dict = tmap.map_options
         if view is None:
             view = tmap.view
 
@@ -1914,6 +1918,32 @@ def tplot_map(
                     "urcrnrlat":range[3],
                     "urcrnrlon":range[2],})
 
+    if tmap is not None:
+        inherited = dict(tmap.map_options["basemap"])
+        if new_view and view in _VIEW_CENTERS:
+            lon, lat = _VIEW_CENTERS[view]
+            inherited.update(lon_0=lon, lat_0=lat)
+        if isinstance(range, tuple):
+            old_corners = tmap._corners_latlon if range_is_xy else tmap._corners_xy
+            for key in old_corners:
+                inherited.pop(key, None)
+        inherited.update(basemap_kwargs)
+
+        updates = option_dict or {}
+        option_dict = {} if override_defaults else {
+            key: dict(value) if value is not None else None
+            for key, value in tmap.map_options.items() if key != "basemap"
+        }
+        for key, value in updates.items():
+            if key != "basemap":
+                if value is None:
+                    option_dict[key] = None
+                else:
+                    option_dict[key] = dict(option_dict.get(key) or {}, **value)
+        inherited.update(updates.get("basemap", {}))
+        option_dict["basemap"] = inherited
+        override_defaults = True
+
     if land_color is not None or water_color is not None:
         if option_dict is None:
             option_dict=dict()
@@ -1932,6 +1962,7 @@ def tplot_map(
         ax=ax,
         option_dict=option_dict,
         override_defaults=override_defaults,
+        _redraw=tmap is not None and ax is tmap.ax,
         **basemap_kwargs)
 
     if display:
