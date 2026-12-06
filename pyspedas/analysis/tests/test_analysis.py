@@ -709,6 +709,8 @@ class TestAnalysisFunctions(unittest.TestCase):
             1.0,
         ]
         self.assertTrue(y == ry)
+        # numpy arrays (as used by tsmooth) must treat NaNs like lists do
+        self.assertTrue(np.array_equal(smooth(np.array(b), width=3), ry, equal_nan=True))
         tsmooth("test")
         d = get_data("test-s")
         tsmooth("test", overwrite=True)

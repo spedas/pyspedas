@@ -50,13 +50,13 @@ def smooth(data, width=10, preserve_nans=None):
 
     for i, d in enumerate(data):
         if (i >= (width-1)/2) and (i <= N-(width+1)/2):
-            if (preserve_nans is not None) and data[i] is np.nan:
+            if (preserve_nans is not None) and np.isnan(data[i]):
                 continue
             tsum = 0
             count = 0
             for j in range(int(width)):
                 idx = math.ceil(i+j-width/2)
-                if data[idx] is not np.nan:
+                if not np.isnan(data[idx]):
                     tsum += data[idx]
                     count += 1
             if count > 0:  # otherwise, all NaN
