@@ -451,6 +451,14 @@ class TestAnalysisFunctions(unittest.TestCase):
         # Length should be two less, because NaNs were removed.
         self.assertTrue(len(d[1]) == len_dn - 2)
 
+    def test_tdeflag_integer_data(self):
+        """Integer data must not truncate interpolated values or fail on a NaN fill value."""
+        store_data("intflag", data={"x": [0.0, 1.0, 2.0], "y": np.array([1, 100, 4])})
+        tdeflag("intflag", flag=100, method="linear", newname="intflag_linear")
+        np.testing.assert_array_equal(get_data("intflag_linear").y, [1.0, 2.5, 4.0])
+        tdeflag("intflag", flag=100, method="replace", newname="intflag_replace")
+        np.testing.assert_array_equal(get_data("intflag_replace").y, [1.0, np.nan, 4.0])
+
     def test_tdeflag_2d(self):
         """Test tdeflag."""
         times = np.array([1.0, 2.0, 3.0, 4.0, 5.0])
