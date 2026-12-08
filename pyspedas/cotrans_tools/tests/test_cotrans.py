@@ -139,13 +139,17 @@ class CotransTestCases(unittest.TestCase):
         # Now test the inverse.
         dsl2gse("tha_fgl_dsl", "tha_fgl_gse", isgsetodsl=True)
 
-        self.assertTrue(abs(d[0].tolist()[0] - 15.905078404701147) <= 1e-6)
-        self.assertTrue(abs(d[0].tolist()[1] - -13.962618931740064) <= 1e-6)
-        self.assertTrue(abs(d[0].tolist()[2] - 16.392516225582813) <= 1e-6)
-
-        self.assertTrue(abs(d[50000].tolist()[0] - 16.079111468932435) <= 1e-6)
-        self.assertTrue(abs(d[50000].tolist()[1] - -18.858874541698583) <= 1e-6)
-        self.assertTrue(abs(d[50000].tolist()[2] - 14.75796300561617) <= 1e-6)
+        # xarray 2026.12.0 now preserves float32 spin-axis inputs during interpolation, so
+        # allow for single-precision rounding in the subsequent rotation.
+        assert_allclose(
+            d[[0, 50000]],
+            [
+                [15.905078404701147, -13.962618931740064, 16.392516225582813],
+                [16.079111468932435, -18.858874541698583, 14.75796300561617],
+            ],
+            rtol=0,
+            atol=2e-6,
+        )
 
     def test_cotrans(self):
         """Test cotrans.py GEI->GEO with Themis data."""
