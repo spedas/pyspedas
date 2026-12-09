@@ -140,6 +140,9 @@ def deflag(tvar, flag=None, newname=None, method=None, fillval=None):
         # Force the data into a 2-d view, retaining the original shape so we can restore it later
         original_data_shape = data.shape
         data = data.reshape(len(time), -1)
+        if method in ['linear', 'replace'] and not np.issubdtype(data.dtype, np.inexact):
+            # NaN fill values and interpolated values can't be stored in integer arrays
+            data = data.astype(float)
         alen = len(a)
         if alen > 3:
             logging.info('deflag is not used for more than 2-d input')
