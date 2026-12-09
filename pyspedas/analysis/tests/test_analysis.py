@@ -451,6 +451,12 @@ class TestAnalysisFunctions(unittest.TestCase):
         # Length should be two less, because NaNs were removed.
         self.assertTrue(len(d[1]) == len_dn - 2)
 
+    def test_tdeflag_multiple_flags_linear(self):
+        """A value flagged by one flag must not be used to interpolate over another flag."""
+        store_data("multiflag", data={"x": [1.0, 2.0, 3.0, 4.0], "y": [100.0, 200.0, 100.0, 5.0]})
+        tdeflag("multiflag", flag=[100.0, 200.0], method="linear", newname="multiflag_linear")
+        np.testing.assert_array_equal(get_data("multiflag_linear").y, [5.0, 5.0, 5.0, 5.0])
+
     def test_tdeflag_2d(self):
         """Test tdeflag."""
         times = np.array([1.0, 2.0, 3.0, 4.0, 5.0])
