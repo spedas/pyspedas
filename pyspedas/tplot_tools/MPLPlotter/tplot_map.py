@@ -20,18 +20,6 @@ _VIEW_CENTERS = {
     "South Polar": (0, -90),
 }
 
-
-class Tplot_Map_Param_Set():
-    def __set_name__(self, owner, name):
-        self.name = name
-    def __get__(self, obj, type=None) -> object:
-        return obj.__dict__.get(self.name) or 0
-    def __set__(self, obj, value:dict) -> None:
-        new_val = obj.__dict__.get(self.name).copy()
-        for key,val in value.items():
-            new_val[key] = val
-        obj.__dict__[self.name] = new_val
-
 # TODO: let color keywords be matplotlib color type options
 # TODO: add auroral oval plot
 class Tplot_Map(Basemap):
@@ -50,7 +38,7 @@ class Tplot_Map(Basemap):
 
     The initialization creates the map, and class methods
     are used to add plots. Allows for customization of the
-    default map format (see `options_dict` in Parameters and
+    default map format (see `option_dict` in Parameters and
     `map_options` in Attributes).
 
     The default map adds map boundaries, fills continents,
@@ -58,9 +46,9 @@ class Tplot_Map(Basemap):
     as plots to the initial map, as well as adding a
     day-night terminator shading if that option is already set.
     If any of these types of plots are not desired for the initial
-    map, the `options_dict` will need to be provided at initialization
+    map, the `option_dict` will need to be provided at initialization
     with the options for the unwanted plot types set to None (see
-    `options_dict` in Parameters for more details). The
+    `option_dict` in Parameters for more details). The
     `override_defaults` argument will also need to be set to True (
     see `override_defaults` in Parameters for more details).
 
@@ -80,8 +68,8 @@ class Tplot_Map(Basemap):
         If `override_defaults` is True, the default plot options
         in `map_options` will be completely replaced by the plot
         options in `option_dict`. Otherwise, options for a given
-        plot type only be changed if those options are specified
-        in `option_dict`. Set to False by default.
+        plot type can only be changed if those options are 
+        specified in `option_dict`. Set to False by default.
     **basemap_kwargs
         Keyword arguments for initializing Basemap objects.
         See Basemap() for more details.
@@ -89,9 +77,7 @@ class Tplot_Map(Basemap):
     Attributes
     ----------
     ax : Axes
-        Existing Axes object to which Tplot_Map plots will be
-        attached. If none are provided, uses basemap module
-        defaults.
+        Axes object used for creating basemap plot.
     fig : Figure | SubFigure
         Existing Figure which `ax` is built in.
     map_options : dict
@@ -102,8 +88,8 @@ class Tplot_Map(Basemap):
         (e.g 0). The Examples section contains a demonstration for
         viewing the current value of `map_options`. Order of plot
         type keys determines order in which initial basemap plots
-        are made. The `print_map_options()` method displays what
-        the format and current parameters of `map_options`.
+        are made. The `print_map_options()` method displays the 
+        current settings contained within `map_options`.
 
     Methods
     -------
@@ -113,7 +99,7 @@ class Tplot_Map(Basemap):
         Print the `map_options` attribute in a readable format.
     add_coastlines(linewidth:float | None=None,linestyle:str | None=None,color:str | None=None,**drawcoastlines_kwargs)
         Draw coastlines onto the map.
-    add_countries(linewidth: float | None = None, linestyle: str | None = None, color: str | None = None, **drawcountries_kwargs):
+    add_countries(linewidth: float | None = None, linestyle: str | None = None, color: str | None = None, **drawcountries_kwargs)
         Draw country borders onto the map.
     add_fillcontinents(color: str | None = None, lake_color: str | None = None, alpha: float | None = None,**fillcontinents_kwargs)
         Fill landmasses and lakes with colors.
@@ -123,7 +109,7 @@ class Tplot_Map(Basemap):
         Draw meridional lines along specified longitudes.
     add_parallels(circles: np.ndarray | None = None, linewidth: float | None = None, color: str | None = None, dashes: list | None = None, labels: list | None = None, labelstyle: str | None = None,textcolor: str | None = None, **drawparallels_kwargs)
         Draw parallels lines along specified latitudes.
-    add_nightshade(date : dt.datetime | None = dt.datetime.now(), color: str | None = None, delta: float | None = None,alpha: float | None = None, **nightshade_kwargs)
+    add_nightshade(date : dt.datetime | None =  dt.datetime.now(dt.timezone.utc), color: str | None = None, delta: float | None = None,alpha: float | None = None, **nightshade_kwargs)
         Draw shaded region to represent nighttime.
     add_paths(coords: str | np.ndarray | list[str] | list[np.ndarray], coord_type: str = 'geod_lat_lon', co_latitude: bool = False, angle_meas: str = 'degrees',color=None, marker=None, markersize=None, linestyle=None, linewidth=None, **plot_kwargs)
         Draw line of points, optionally using tplot variable
@@ -195,6 +181,7 @@ class Tplot_Map(Basemap):
             ax:          Axes | None = None,
             option_dict: dict | None = None,
             override_defaults: bool = False,
+            do_not_create_ax:  bool = False,
             *,
             _redraw: bool = False,
             **basemap_kwargs):
@@ -208,7 +195,6 @@ class Tplot_Map(Basemap):
             logging.error(message)
             raise ImportError(message) from None
 
-
         # Define projection options, construct
         # projection options dict from basemap
         # projection params
@@ -221,10 +207,11 @@ class Tplot_Map(Basemap):
         self._invalid_projection_params = dict()
         self._convert_projection_params()
 
-        self.ax = None
+        self.ax = ax
         self.fig = None
-        if ax is not None:
-            self.ax = ax
+        if self.ax is None and not do_not_create_ax:
+            _, self.ax = plt.subplots()
+        if self.ax is not None:
             self.fig = self.ax.figure
 
         # TODO: provide meridians in magnetic coordinates as well
@@ -239,43 +226,47 @@ class Tplot_Map(Basemap):
             "drawparallels":{"circles":np.arange(-90,90,10)},
             "nightshade":{},
             "add_paths":{},
-            "add_markers":{"color":"r","marker":"d"},
+            "add_markers":{},
             "add_caps":{},
         }
 
-        # Handle basemap_kwargs, if any:
-        self.map_options["basemap"].update(basemap_kwargs)
-
-        # If view is set, override basemap kwargs for centering position
-        self.view = view
-        if self.view is not None:
-            if self.view not in _VIEW_CENTERS:
-                raise ValueError(f'Received view = "{self.view}"; must be one of: {", ".join(_VIEW_CENTERS)}')
-            lon, lat = _VIEW_CENTERS[self.view]
-            self.map_options["basemap"].update(lon_0=lon, lat_0=lat)
-
-        if option_dict is None:
-            option_dict = {}
         # Copy the option dictionaries so that changes to this map's options
         # don't change the caller's option_dict (or another map's map_options):
+        if option_dict is None:
+            option_dict = dict()
         option_dict = {key: dict(value) if isinstance(value, dict) else value
                        for key, value in option_dict.items()}
 
-        for key in self.map_options.keys():
-            if key in option_dict.keys():
-                if override_defaults:
-                    self.map_options[key] = option_dict[key]
-                else:
-                    self.map_options[key].update(option_dict[key])
-            else:
-                if override_defaults and key != "basemap":
-                    self.map_options[key] = {}
+        # update option_dict using basemap_kwargs:
+        if isinstance(option_dict.get("basemap"),dict):
+            # option_dict has basemap settings
+            for key, value in basemap_kwargs.items():
+                if option_dict["basemap"].get(key) is not None:
+                    logging.warning(f"User-specified {key} already in 'option_dict['basemap']'; using user-specified value instead...")
+                option_dict["basemap"][key] = value
+        else:
+            option_dict["basemap"] = basemap_kwargs
+        
+        self.map_options = _update_map_options_from_defaults(map_options=self.map_options, 
+                                                             option_dict=option_dict,
+                                                             override_defaults=override_defaults)
+        
+        self.view = view
+        if self.view is not None:
+            if self.view not in _VIEW_CENTERS:
+                raise ValueError(f'Received view = "{self.view}"; must be one of: {", ".join(_VIEW_CENTERS)}')        
+            if self.map_options['basemap'].get('lon_0') is not None or self.map_options['basemap'].get('lat_0') is not None:
+                logging.warning(f"Changing existing lon_0, lat_0 to {self.view} view...")
+            self.map_options['basemap']['lon_0'], self.map_options['basemap']['lat_0'] = _VIEW_CENTERS[self.view]
+
+        # if lon_0, lat_0 match view, assign view attribute
+        for vn, vpos in _VIEW_CENTERS.items():
+            if self.map_options["basemap"].get('lon_0') == vpos[0] and self.map_options["basemap"].get('lat_0') == vpos[1]:
+                self.view = vn
+        
 
         # Validate basemap inputs, and provide warnings if inputs are not valid:
         self._validate_basemap_params()
-
-        # Deprecated; retained for compatibility:
-        self._params = Tplot_Map_Param_Set()
 
         # Use map_options to update self._params, and make initial plots:
         for map_plottype in self.map_options.keys():
@@ -286,9 +277,8 @@ class Tplot_Map(Basemap):
                     self.map_options[map_plottype]["ax"] = self.ax
                 if map_plottype in ["basemap","drawmapboundary","fillcontinents","drawcoastlines","drawcountries","drawmeridians","drawparallels","nightshade"]:
                     self._add_plot_feature(map_plottype)
-                    if map_plottype == "basemap" and _redraw:
+                    if map_plottype == "basemap" and _redraw and self.ax is not None:
                         self.ax.clear()
-            self._overwrite_params(map_plottype)
         if _redraw:
             self.set_axes_limits(ax=self.ax)
 
@@ -312,7 +302,16 @@ class Tplot_Map(Basemap):
 
         >>> Tplot_Map().show()  # doctest: +SKIP
         """
-        plt.show()
+        # TODO: the wm application gets destroyed if the shown figure window
+        # gets closed, so this function only works on the first time when
+        # called if the original window gets closed.
+
+        # TODO: handle if ax not set
+
+        if self.fig is not None:
+            self.fig.show()
+        else:
+            plt.show()
         return
 
     def print_map_options(self):
@@ -384,14 +383,14 @@ class Tplot_Map(Basemap):
         **drawcoastlines_kwargs
             Keyword arguments for other basemap `drawcoastlines` method options.
 
+        Returns
+        -------
+        None
+
         Notes
         -----
         Wrapper for Basemap `drawcoastlines` method.
         Saves input options to `map_options` attribute.
-
-        Returns
-        -------
-        None
 
         Examples
         --------
@@ -453,14 +452,14 @@ class Tplot_Map(Basemap):
         **drawcountries_kwargs
             Keyword arguments for the basemap `drawcountries` method.
 
+        Returns
+        -------
+        None
+
         Notes
         -----
         Wrapper for Basemap `drawcountries` method.
         Saves input options to `map_options` attribute.
-
-        Returns
-        -------
-        None
 
         Examples
         --------
@@ -518,14 +517,14 @@ class Tplot_Map(Basemap):
         **fillcontinents_kwargs
             Keyword arguments for the basemap `fillcontinents` method.
 
+        Returns
+        -------
+        None
+
         Notes
         -----
         Wrapper for Basemap `fillcontinents` method.
         Saves input options to `map_options` attribute.
-
-        Returns
-        -------
-        None
 
         Examples
         --------
@@ -588,14 +587,14 @@ class Tplot_Map(Basemap):
         **drawmapboundary_kwargs
             Keyword arguments for the basemap `drawmapboundary` method.
 
+        Returns
+        -------
+        None
+
         Notes
         -----
         Wrapper for Basemap `drawmapboundary` method.
         Saves input options to `map_options` attribute.
-
-        Returns
-        -------
-        None
 
         Examples
         --------
@@ -648,11 +647,12 @@ class Tplot_Map(Basemap):
 
         Parameters
         ----------
-        meridians : np.ndarray
+        meridians : np.ndarray, optional
             Array containing longitudes to locate meridional lines. Expects
-            longitudes in degrees.
+            longitudes in degrees. If None, uses longitudes from existing 
+            defaults.
         linewidth : float, optional
-            Thickness of line drawn around the outer edge of the map. If None, uses
+            Thickness of line used for meridional lines. If None, uses
             `map_options` or Basemap `drawmeridians` defaults.
         color : str, optional
             Indicates color of the meridional lines drawn (e.g.
@@ -684,14 +684,14 @@ class Tplot_Map(Basemap):
         **drawmeridians_kwargs
             Keyword arguments for the basemap `drawmeridians` method.
 
+        Returns
+        -------
+        None
+
         Notes
         -----
         Wrapper for Basemap `drawmeridians` method.
         Saves input options to `map_options` attribute.
-
-        Returns
-        -------
-        None
 
         Examples
         --------
@@ -753,11 +753,12 @@ class Tplot_Map(Basemap):
 
         Parameters
         ----------
-        circles : np.ndarray
+        circles : np.ndarray, optional
             Array containing latitudes to locate parallels. Expects
-            latitudes in degrees.
+            latitudes in degrees. If None, uses latitudes from 
+            existing defaults.
         linewidth : float, optional
-            Thickness of line drawn around the outer edge of the map. If None, uses
+            Thickness of line used for parallels. If None, uses
             `map_options` or Basemap `drawparallels` defaults.
         color : str, optional
             Indicates color of the parallels drawn (e.g.
@@ -781,7 +782,7 @@ class Tplot_Map(Basemap):
             If set to "+/-", north and south latitudes are
             labelled with "+" and "-", otherwise they are
             labelled with "N" and "S".
-        textcolor : str, optional,
+        textcolor : str, optional
             Color of text used to label parallels where they
             intersect with the map border (e.g. black text
             uses the 'k' string). If None, uses `map_options`
@@ -789,21 +790,20 @@ class Tplot_Map(Basemap):
         **drawparallels_kwargs
             Keyword arguments for the basemap `drawparallels` method.
 
+        Returns
+        -------
+        None
+
         Notes
         -----
         Wrapper for Basemap `drawparallels` method.
         Saves input options to `map_options` attribute.
 
-
-        Returns
-        -------
-        None
-
         Examples
         --------
 
         Draw solid red parallels every 30 degrees, with blue
-        labels placed along all edges of the plot where the longitude
+        labels placed along all edges of the plot where the latitude
         intersects with the map boundary:
 
         >>> tmap = Tplot_Map(view="Northern Europe",option_dict={},override_defaults=True,projection="mercator",llcrnrlon=-40,llcrnrlat=10,urcrnrlon=130,urcrnrlat=70)
@@ -857,7 +857,8 @@ class Tplot_Map(Basemap):
         Parameters
         ----------
         date : DateTime, optional
-            Specifies time from which regions in darkness will be inferred.
+            Specifies time from which regions in darkness will be inferred. Defaults
+            to dt.datetime.now(dt.timezone.utc). Expects date in UTC timezone
         color : str, optional
             Indicates color of the shading (e.g.
             black lines can use the 'k' string). If None, uses
@@ -875,14 +876,14 @@ class Tplot_Map(Basemap):
         **nightshade_kwargs
             Keyword arguments for the basemap `nightshade` method.
 
+        Returns
+        -------
+        None
+
         Notes
         -----
         Wrapper for Basemap `nightshade` method.
         Saves input options to `map_options` attribute.
-
-        Returns
-        -------
-        None
 
         Examples
         --------
@@ -913,8 +914,14 @@ class Tplot_Map(Basemap):
         >>> tmap.show()  # doctest: +SKIP
         """
         if date is None:
-            date = dt.datetime.now()
+            date = self.map_options["nightshade"].get("date")
+            if date is None:
+                date = dt.datetime.now(dt.timezone.utc)
         nightshade_kwargs.update({'date':date})
+        
+        if (date is None) and (self.map_options["nightshade"].get("date") is None):
+            date = dt.datetime.now(dt.timezone.utc)
+            nightshade_kwargs.update({'date':date})
         if color is not None:
             nightshade_kwargs.update({'color':color})
         if delta is not None:
@@ -938,7 +945,7 @@ class Tplot_Map(Basemap):
             linewidth=None,
             **plot_kwargs):
         """
-        Draw line of points, optionally using tplot variable
+        Draw line of points, optionally using tplot variable.
 
         Parameters
         ----------
@@ -952,11 +959,11 @@ class Tplot_Map(Basemap):
             Indicates how the input coordinates should be interpreted. The
             first and second (and third, if applicable) components of the
             data will be interpreted as the following for each `coord_type`:
-            geod_lat_lon : Geodetic latitude, Longitude
-            geoc_lat_lon : Geocentric Latitude, Longitude
-            geod_spherical : Radius, Geodetic Latitude, Longitude
-            geoc_spherical : Radius, Geocentric Latitude, Longitude
-            cart_GEO : X, Y, Z in ECEF coordinates
+            * geod_lat_lon : Geodetic latitude, Longitude
+            * geoc_lat_lon : Geocentric Latitude, Longitude
+            * geod_spherical : Radius, Geodetic Latitude, Longitude
+            * geoc_spherical : Radius, Geocentric Latitude, Longitude
+            * cart_GEO : X, Y, Z in ECEF coordinates
 
             Defaults to 'geod_lat_lon'
         co_latitude : bool, optional
@@ -969,7 +976,7 @@ class Tplot_Map(Basemap):
         color : string or tuple of float or tuple of string and float, optional
             Indicates line color (e.g. black lines can use
             the 'k' string). If None, uses `map_options`
-            or Basemap `add_paths` defaults. Defaults to black.
+            or Basemap `plot` defaults. Defaults to black.
         marker : string or Path or MarkerStyle, optional
             Indicates style of marker along line path. Defaults
             to None, skipping markers being drawn.
@@ -983,12 +990,6 @@ class Tplot_Map(Basemap):
         **plot_kwargs
             Keyword arguments for the basemap `plot` method.
 
-        Notes
-        -----
-        Wrapper for Basemap `plot` method, intended for
-        use with traces. Saves input options to
-        `map_options` attribute.
-
         Returns
         -------
         None
@@ -999,6 +1000,10 @@ class Tplot_Map(Basemap):
         Paths crossing a cylindrical or pseudocylindrical map seam are split
         instead of drawing a line across the map.
 
+        Wrapper for Basemap `plot` method, intended for
+        use with traces. Saves input options to
+        `map_options` attribute.
+        
         Examples
         --------
 
@@ -1046,10 +1051,7 @@ class Tplot_Map(Basemap):
             plot_kwargs.update({"linewidth":linewidth})
         if markersize is not None:
             plot_kwargs.update({"markersize":markersize})
-        plot_kwargs.update({"latlon":True})
         self.map_options["add_paths"].update(plot_kwargs)
-
-        self._overwrite_params("add_paths")
         options = dict(self.map_options["add_paths"], latlon=False)
         for coord_set in convert_coords_to_geod_lonlat_list(coords=coords,coord_type=coord_type,co_latitude=co_latitude,angle_meas=angle_meas):
             x, y = self._project_overlay_coords(coord_set, split_seams=True)
@@ -1086,11 +1088,11 @@ class Tplot_Map(Basemap):
             Indicates how the input coordinates should be interpreted. The
             first and second (and third, if applicable) components of the
             data will be interpreted as the following for each `coord_type`:
-            geod_lat_lon : Geodetic latitude, Longitude
-            geoc_lat_lon : Geocentric Latitude, Longitude
-            geod_spherical : Radius, Geodetic Latitude, Longitude
-            geoc_spherical : Radius, Geocentric Latitude, Longitude
-            cart_GEO : X, Y, Z in ECEF coordinates
+            * geod_lat_lon : Geodetic latitude, Longitude
+            * geoc_lat_lon : Geocentric Latitude, Longitude
+            * geod_spherical : Radius, Geodetic Latitude, Longitude
+            * geoc_spherical : Radius, Geocentric Latitude, Longitude
+            * cart_GEO : X, Y, Z in ECEF coordinates
 
             Defaults to 'geod_lat_lon'
         co_latitude : bool, optional
@@ -1122,6 +1124,10 @@ class Tplot_Map(Basemap):
         **scatter_kwargs
             Keyword arguments for the basemap `scatter` method.
 
+        Returns
+        -------
+        None
+
         Notes
         -----
         Wrapper for Basemap `scatter` method, intended for
@@ -1133,12 +1139,6 @@ class Tplot_Map(Basemap):
         with the line style set to 'none' and by setting the
         marker option.
 
-        Returns
-        -------
-        None
-
-        Notes
-        -----
         Longitudes are wrapped to the map region, so either -180 to 180 or
         0 to 360 degree inputs can be used. Point order is preserved.
 
@@ -1197,15 +1197,27 @@ class Tplot_Map(Basemap):
             scatter_kwargs.update({"norm":norm})
         if alpha is not None:
             scatter_kwargs.update({"alpha":alpha})
+
+        # TODO: need to handle array-valued marker options
         self.map_options["add_markers"].update(scatter_kwargs)
+        if "s" in self.map_options["add_markers"]:
+            self.map_options["add_markers"].pop("marker_size", None)
         if "c" in self.map_options["add_markers"]:
             # Matplotlib rejects simultaneous 'c' and 'color' arguments.
             self.map_options["add_markers"].pop("color", None)
-        self._overwrite_params("add_markers")
-        options = dict(self.map_options["add_markers"], latlon=False)
+        
         for coord_set in convert_coords_to_geod_lonlat_list(coords=coords,coord_type=coord_type,co_latitude=co_latitude,angle_meas=angle_meas):
+            for opt in ['s','c','linewidths','edgecolors','alpha']:
+                optval = self.map_options["add_markers"].get(opt)
+                if not hasattr(optval, '__len__') or isinstance(optval,str):
+                    optval = [optval]
+                if len(optval) != 1:
+                    if len(optval) != len(coord_set):
+                        if not (opt == 'c' and len(optval) in [3,4]):
+                            logging.warning(f"Lengths of '{opt}' might be incorrect; got {len(optval)} for '{opt}' and {len(coord_set)} for coord_set")
+
             x, y = self._project_overlay_coords(coord_set)
-            self.scatter(x, y, **options)
+            self.scatter(x, y, **self.map_options["add_markers"], latlon=False)
         return
 
     # TODO: add option for km radius
@@ -1223,7 +1235,7 @@ class Tplot_Map(Basemap):
             markersize=None,
             **plot_kwargs):
         """
-        Draw circles around a set of coordinates, optionally using tplot variable
+        Draw circles around a set of coordinates, optionally using tplot variable.
 
         Parameters
         ----------
@@ -1236,16 +1248,16 @@ class Tplot_Map(Basemap):
         fov_angle : float, optional
             Sets "zenith angle" when calculating circle around center point.
             Smaller fov_angle values result in smaller radii for the circles
-            around the stations.
+            around the stations. Assumes angle is in degrees.
         coord_type : {'geod_lat_lon','geoc_lat_lon','geod_spherical','geoc_spherical','cart_GEO'}
             Indicates how the input coordinates should be interpreted. The
             first and second (and third, if applicable) components of the
             data will be interpreted as the following for each `coord_type`:
-            geod_lat_lon : Geodetic latitude, Longitude
-            geoc_lat_lon : Geocentric Latitude, Longitude
-            geod_spherical : Radius, Geodetic Latitude, Longitude
-            geoc_spherical : Radius, Geocentric Latitude, Longitude
-            cart_GEO : X, Y, Z in ECEF coordinates
+            * geod_lat_lon : Geodetic latitude, Longitude
+            * geoc_lat_lon : Geocentric Latitude, Longitude
+            * geod_spherical : Radius, Geodetic Latitude, Longitude
+            * geoc_spherical : Radius, Geocentric Latitude, Longitude
+            * cart_GEO : X, Y, Z in ECEF coordinates
 
             Defaults to 'geod_lat_lon'
         co_latitude : bool, optional
@@ -1258,7 +1270,7 @@ class Tplot_Map(Basemap):
         color : string or tuple of float or tuple of string and float, optional
             Indicates line color (e.g. black lines can use
             the 'k' string). If None, uses `map_options`
-            or Basemap `add_paths` defaults. Defaults to black.
+            or Basemap `plot` defaults. Defaults to black.
         marker : string or Path or MarkerStyle, optional
             Indicates style of marker along line path. Defaults
             to None, skipping markers being drawn.
@@ -1272,6 +1284,10 @@ class Tplot_Map(Basemap):
         **plot_kwargs
             Keyword arguments for the basemap `plot` method.
 
+        Returns
+        -------
+        None
+
         Notes
         -----
         Formatting uses Basemap `plot` options.
@@ -1281,14 +1297,11 @@ class Tplot_Map(Basemap):
         circle based on a formula from Taff, Celestial
         mechanics.
 
-        Returns
-        -------
-        None
-
-        Notes
-        -----
         Circle edges are wrapped to the map region and split at cylindrical
         or pseudocylindrical map seams.
+
+        The "emission altitude" is set to 120 km, and 
+        Earth's radius is assumed to be 6378 km.
 
         Examples
         --------
@@ -1341,8 +1354,7 @@ class Tplot_Map(Basemap):
         if markersize is not None:
             plot_kwargs.update({"markersize":markersize})
         self.map_options["add_caps"].update(plot_kwargs)
-        self._overwrite_params("add_caps")
-
+        
         azi = np.arange(0,361)
         r_e = 6378.0 # Earth radius, in km
         z = 120.0 # altitude of emission, in km
@@ -1369,8 +1381,7 @@ class Tplot_Map(Basemap):
                 xx=np.sin(t1)*np.sin(p1-p0)
                 yy=np.sin(t0)*np.cos(t1)-np.cos(t0)*np.sin(t1)*np.cos(p1-p0)
                 alat = r_e * np.arccos(zz)
-                alon = alat
-                alon = np.rad2deg(np.arctan(xx/yy))
+                alon = np.rad2deg(np.arctan2(xx, yy))
                 alat = 90.0 - np.rad2deg(alat/r_e)
                 alon=coord[0]-alon
 
@@ -1403,33 +1414,6 @@ class Tplot_Map(Basemap):
             # pyproj's scalar fast path warns on one-element NumPy arrays.
             return self(lon.item(), lat.item())
         return self(lon, lat)
-
-    def _overwrite_params(self,map_plottype:str):
-        param_opts = self.map_options.get(map_plottype)
-        match map_plottype:
-            case "basemap":
-                self._params.basemap = param_opts
-            case "drawmapboundary":
-                self._params.drawmapboundary = param_opts
-            case "fillcontinents":
-                self._params.fillcontinents = param_opts
-            case "drawcountries":
-                self._params.add_countries = param_opts
-            case "drawcoastlines":
-                self._params.drawcoastlines = param_opts
-            case "nightshade":
-                self._params.nightshade = param_opts
-            case "drawmeridians":
-                self._params.drawmeridians = param_opts
-            case "drawparallels":
-                self._params.drawparallels = param_opts
-            case "add_lineplot":
-                self._params.add_lineplot = param_opts
-            case "add_marker":
-                self._params.add_marker = param_opts
-            case "add_cap":
-                self._params.add_cap = param_opts
-        return
 
     def _convert_projection_params(self):
         updated_proj_params = dict()
@@ -1516,12 +1500,11 @@ class Tplot_Map(Basemap):
                     if this_projection_param_set - set(self.map_options['basemap'].keys()) != set(['llcrnrx','llcrnry','urcrnrx','urcrnry']):
                         logging.warning(f"Required arguments are missing: {this_projection_param_set - set(self.map_options['basemap'].keys())}" )
             if args_include_invalid_params:
-                logging.warning(f"Basemap init contains invalid arguments: {set(self._invalid_projection_params[this_projection]) - self.map_options['basemap'].keys()}")
+                logging.warning(f"Basemap init contains invalid arguments: {set(self._invalid_projection_params[this_projection]).intersection(set(self.map_options['basemap'].keys()))}")
         return
 
     def _add_plot_feature(self,plot_type:str,plot_type_kwargs:dict = {}):
         self.map_options[plot_type].update(plot_type_kwargs)
-        self._overwrite_params(plot_type)
         match plot_type:
             case "basemap":
                 super().__init__(**self.map_options.get(plot_type))
@@ -1540,19 +1523,40 @@ class Tplot_Map(Basemap):
             case "nightshade":
                 self.nightshade(**self.map_options.get(plot_type))
         return
-
-    @property
-    def params(self):
-        """The params property."""
-        return self._params
-    @params.setter
-    def params(self, value):
-        self._params = value
-    @params.deleter
-    def params(self):
-        del self._params
-
     # End Tplot_Map class definition
+
+def _update_map_options_from_defaults(map_options: dict, option_dict: dict, override_defaults: bool):
+    if override_defaults:
+        # empty map_options
+        for key, value in map_options.items():
+            if not isinstance(value, dict) or key != 'basemap':
+                value = dict()
+            map_options[key] = value
+
+        for key, value in option_dict.items():
+            if not isinstance(value,dict):
+                value = dict()
+            if key == 'basemap':
+                map_options['basemap'].update(value)
+            else:
+                map_options[key] = value
+    else:
+        for key, value in map_options.items():
+            if not isinstance(value, dict):
+                value = dict()
+            if isinstance(option_dict.get(key), dict) and option_dict.get(key) != {}:
+                value.update(option_dict.get(key))
+            map_options[key] = value
+        for key in option_dict.keys():
+            if key not in map_options.keys():
+                map_options[key] = option_dict.get(key)
+   
+    # cleanup
+    for key, value in map_options.items():
+        if value is None:
+            map_options[key] = dict()
+    
+    return map_options
 
 def convert_coords_to_geod_lonlat_list(
     coords: str | np.ndarray | list[str] | list[np.ndarray],
@@ -1563,8 +1567,9 @@ def convert_coords_to_geod_lonlat_list(
     """
     Takes tplot variable(s) or numpy array(s), and packages the data into arrays of longitude and latitude.
 
-    For every tplot variable or numpy array, it parses the data,
-    assuming a given coordinate format, into an array
+    For every tplot variable or numpy array, it parses 
+    the data into an array, assuming a given coordinate 
+    format. 
 
     Takes tplot variable, list of tplot variables, numpy
     array, or list of numpy arrays and packages position
@@ -1600,7 +1605,7 @@ def convert_coords_to_geod_lonlat_list(
 
     Returns
     -------
-    lonlat_data_list, list
+    list of np.ndarray
         Two-dimensional Numpy arrays where the first
         index corresponds to the record/observation,
         and the second index corresponds to each
@@ -1682,7 +1687,10 @@ def convert_coords_to_geod_lonlat_list(
         coord_data = coord_obj
         if isinstance(coord_obj,str):
             # If list is of tplot variables; load data into arrays instead:
-            coord_data = (get_data(coord_obj)).y
+            if get_data(coord_obj) is not None:
+                coord_data = (get_data(coord_obj)).y
+            else:
+                raise ValueError(f"Tplot variable {coord_obj} not found!")
 
         ndim = len(coord_data.shape)
         if coord_data.size < 2:
@@ -1707,6 +1715,8 @@ def convert_coords_to_geod_lonlat_list(
                 # X, Y, Z in ECEF coordinates
                 coord_data = cotrans_cartesian2geodeticpolar(data=coord_data)
                 coord_type = 'geod_spherical'
+                angle_meas = 'degrees'
+                co_latitude = False
 
             coord_data_lon = coord_data[:,-1]
             if coord_data.shape[1] == 3:
@@ -1749,12 +1759,12 @@ def tplot_map(
     option_dict: dict | None = None,
     override_defaults : bool = False,
     ax:          Axes | None = None,
-    range_is_xy: bool = False,
-    display:bool = False,
+    range_is_xy:        bool = False,
+    display:            bool = False,
+    do_not_create_ax:   bool = False,
     **basemap_kwargs) -> Tplot_Map:
-    # TODO: make sure coordinates are interpreted as lon, lat, not the other way around
     """
-    Create a Tplot_Map object, with convenient initialization options
+    Create a Tplot_Map object, with convenient initialization options.
 
     .. warning::
 
@@ -1780,7 +1790,7 @@ def tplot_map(
     center : tuple of floats, optional
         Shortcut for assigning map center, where
         the tuple has the form: (lon_0, lat_0)
-    range : tuple, optional
+    range : tuple of floats, optional
         Shortcut for specifying the corners of the map.
         If `range_is_xy` is False, takes the form:
         (llcrnrlon, llcrnrlat, urcrnrlon, urcrnrlat)
@@ -1791,7 +1801,9 @@ def tplot_map(
     water_color : string, optional
         Specifies color for oceans and lakes
     view : str or None, {'North America', 'Northern Europe', 'North Polar', 'South Polar', None}
-        Presets for map center position. Defaults to None.
+        Presets for map center (lon_0,lat_0) position. Does not get inherited from existing Tplot_Map `tmap`.
+        Instead, modified map center is inherited from provided `tmap` `map_options` attribute (see Notes). 
+        If None, center position follows regular assignment rules (see Notes). Defaults to None.
     ax : Axes, optional
         Existing Axes object to which Tplot_Map plots will be
         attached. If none are provided, creates one.
@@ -1817,6 +1829,24 @@ def tplot_map(
     -------
     Tplot_Map
         Created Tplot_Map object
+
+    Notes
+    -----
+    Center coordinates lon_0 and lat_0 get assigned following a hierarchy of 
+    user inputs. The hierarchy is as follows (in order of highest to lowest 
+    precedence):
+    * `view` (if provided) (e.g. tplot_map(view='North America') )
+    * `center` (e.g. tplot_map(center=(250,30)) )
+    * `basemap_kwargs` (e.g. tplot_map(lon_0=250, lat_0=30) )
+    * `option_dict` (e.g. tplot_map(option_dict={'basemap':{'lon_0':250,'lat_0':30}} ) )
+    * inherited Tplot_Map map_options from `tmap`
+    * Tplot_Map default (lon_0=0, lat_0=0)
+    If an existing Tplot_Map center is to be reused, `view`, `center`, `lon_0`, and `lat_0` 
+    should not be defined in the method call and `option_dict['basemap']` should not contain 
+    keys for lon_0 and lat_0
+
+    If basemap kwargs, `option_dict`, or `tmap` are missing lon_0 or lat_0, the missing value
+    gets assigned from the lower steps of the hierarchy, whichever is found first.  
 
     Examples
     --------
@@ -1872,99 +1902,129 @@ def tplot_map(
     }
     """
 
-    new_view = view is not None
-    if tmap is not None:
-        if ax is None:
-            ax=tmap.ax
-        if view is None:
-            view = tmap.view
+    def _undef_in_dict(keys:list,dict_to_check:dict):
+        """
+        Helper function to simply check list of keys,
+        returning which ones are undefined in dict
+        dict_to_check
 
-    # Copy the option dictionaries so that the land and water colors set below
-    # don't change the caller's option_dict or the input tmap's map_options:
-    if option_dict is not None:
-        option_dict = {key: dict(value) if isinstance(value, dict) else value
-                       for key, value in option_dict.items()}
+        For every key in keys, see if corresponding value is 
+        None in dict_to_check.
+        """
+        return [dict_to_check.get(key) is None for key in keys]
 
-    if ax is None:
-        # create axes object if none is passed:
-        fig, ax = plt.subplots()
-
-    if basemap_kwargs is None:
-        basemap_kwargs = dict()
-
-    if isinstance(projection,str):
-        basemap_kwargs.update({"projection":projection})
-
-    if isinstance(center,tuple):
-        if len(center) != 2:
-            raise ValueError("Option 'center' must be tuple of length 2")
+    # update basemap_kwargs from input options:
+    # projection
+    if projection is not None:
+        if isinstance(projection,str):
+            # projection is not contained within basemap_kwargs
+            basemap_kwargs.update({"projection":projection})
         else:
-            basemap_kwargs.update({"lon_0":center[0],"lat_0":center[1]})
+            raise ValueError("Option 'projection' must be type: str")
 
-    if isinstance(range,tuple):
-        if len(range) != 4:
-            raise ValueError("Option 'range' must be tuple of length 4")
-        else:
-            if range_is_xy:
-                basemap_kwargs.update({
-                    "llcrnry":range[1],
-                    "llcrnrx":range[0],
-                    "urcrnry":range[3],
-                    "urcrnrx":range[2],})
+    # center
+    if center is not None:
+        if isinstance(center,tuple):
+            if len(center) == 2:
+                if not all(_undef_in_dict(['lon_0','lat_0'],basemap_kwargs)):
+                    logging.warning("Options 'lon_0' or 'lat_0' were provided as kwargs, but 'center' was provided as well; using 'center' for center position...")
+                basemap_kwargs.update({"lon_0":center[0],"lat_0":center[1]})
             else:
-                basemap_kwargs.update({
-                    "llcrnrlat":range[1],
-                    "llcrnrlon":range[0],
-                    "urcrnrlat":range[3],
-                    "urcrnrlon":range[2],})
+                raise ValueError("Option 'center' must have length of 2")
+        else:
+            raise TypeError("Option 'center' must be a tuple of length 2")
 
-    if tmap is not None:
-        inherited = dict(tmap.map_options["basemap"])
-        if new_view and view in _VIEW_CENTERS:
-            lon, lat = _VIEW_CENTERS[view]
-            inherited.update(lon_0=lon, lat_0=lat)
-        if isinstance(range, tuple):
-            old_corners = tmap._corners_latlon if range_is_xy else tmap._corners_xy
-            for key in old_corners:
-                inherited.pop(key, None)
-        inherited.update(basemap_kwargs)
-
-        updates = option_dict or {}
-        option_dict = {} if override_defaults else {
-            key: dict(value) if value is not None else None
-            for key, value in tmap.map_options.items() if key != "basemap"
-        }
-        for key, value in updates.items():
-            if key != "basemap":
-                if value is None:
-                    option_dict[key] = None
+    # range
+    if range is not None:
+        if isinstance(range,tuple):
+            if len(range) == 4:
+                corners_xy = ['llcrnrx','llcrnry','urcrnrx','urcrnry']
+                corners_lonlat = ['llcrnrlon','llcrnrlat','urcrnrlon','urcrnrlat']
+                if range_is_xy:
+                    if not all(_undef_in_dict(corners_xy, basemap_kwargs)):
+                        logging.warning("One or more of 'llcrnrx','llcrnry','urcrnrx', or 'urcrnry' were provided as kwargs, but 'range' was provided as xy as well; using 'range' for xy corner positions...")
+                    if not all(_undef_in_dict(corners_lonlat,basemap_kwargs)):
+                        logging.warning("One or more of 'llcrnrlon','llcrnrlat','urcrnrlon', or 'urcrnrlat' were provided as kwargs, but 'range' was provided as xy; using 'range' for xy corner positions...")
+                        for key in corners_lonlat:
+                            basemap_kwargs.pop(key,None)
+                    
+                    basemap_kwargs.update({"llcrnrx":range[0],
+                                            "llcrnry":range[1],
+                                            "urcrnrx":range[2],
+                                            "urcrnry":range[3]})
                 else:
-                    option_dict[key] = dict(option_dict.get(key) or {}, **value)
-        inherited.update(updates.get("basemap", {}))
-        option_dict["basemap"] = inherited
-        override_defaults = True
+                    if not all(_undef_in_dict(corners_lonlat,basemap_kwargs)):
+                        logging.warning("One or more of 'llcrnrlon','llcrnrlat','urcrnrlon', or 'urcrnrlat' were provided as kwargs, but 'range' was provided as lonlat as well; using 'range' for lonlat corner positions...")
+                    if not all(_undef_in_dict(corners_xy, basemap_kwargs)):
+                        logging.warning("One or more of 'llcrnrx','llcrnry','urcrnrx', or 'urcrnry' were provided as kwargs, but 'range' was provided as lonlat; using 'range' for lonlat corner positions...")
+                        for key in corners_xy:
+                            basemap_kwargs.pop(key,None)
+                    
+                    basemap_kwargs.update({"llcrnrlon":range[0],
+                                            "llcrnrlat":range[1],
+                                            "urcrnrlon":range[2],
+                                            "urcrnrlat":range[3]})
+            else:
+                raise ValueError("Option 'range' must have length of 4")
+        else:
+            raise TypeError("Option 'range' must be tuple of length 4")
 
+    # update option_dict from existing map_options, if tmap provided.
+    # Copy the option dictionaries so that changes don't affect the 
+    # caller's option_dict or the input tmap's map_options
+    inherited_map_options = None
+    if tmap is not None:
+        inherited_map_options = {key: dict(value) if isinstance(value, dict) else value
+                                 for key, value in tmap.map_options.items()}
+    if option_dict is None:
+        if inherited_map_options is not None:
+            option_dict = inherited_map_options
+        else:
+            option_dict = dict()
+    else:
+        if isinstance(option_dict,dict):
+            option_dict = {key: dict(value) if isinstance(value, dict) else value 
+                           for key, value in option_dict.items()}
+            if inherited_map_options is not None:
+                option_dict = _update_map_options_from_defaults(map_options=inherited_map_options,
+                                                                option_dict=option_dict,
+                                                                override_defaults=override_defaults)
+        else:
+            raise TypeError("'option_dict' must be of type: dict or None")
+
+    # update option_dict from input arguments, if provided:
     if land_color is not None or water_color is not None:
-        if option_dict is None:
-            option_dict=dict()
-        if option_dict.get("fillcontinents") is None:
+        if not isinstance(option_dict.get("fillcontinents"),dict):
             option_dict["fillcontinents"] = dict()
+        
         if land_color is not None:
+            if option_dict["fillcontinents"].get("color") is not None:
+                logging.warning("Changing existing fillcontinents color in option_dict to user provided land_color...")
             option_dict["fillcontinents"].update({"color":land_color})
+        
         if water_color is not None:
-            option_dict["fillcontinents"].update({"lake_color":water_color})
-            if option_dict.get("drawmapboundary") is None:
+            if not isinstance(option_dict.get("drawmapboundary"),dict):
                 option_dict["drawmapboundary"] = dict()
+            if option_dict["fillcontinents"].get("lake_color") is not None:
+                logging.warning("Changing existing fillcontinents lake_color in option_dict to user provided water_color...")
+            if option_dict["drawmapboundary"].get("fill_color") is not None:
+                logging.warning("Changing existing drawmapboundary fill_color in option_dict to user provided water_color...")
+            option_dict["fillcontinents"].update({"lake_color":water_color})
             option_dict["drawmapboundary"].update({"fill_color":water_color})
 
+    _redraw = ax is None and tmap is not None
+    if _redraw:
+        ax = tmap.ax
+    
     tmap_new = Tplot_Map(
-        view=view,
         ax=ax,
+        view=view,
         option_dict=option_dict,
         override_defaults=override_defaults,
-        _redraw=tmap is not None and ax is tmap.ax,
+        do_not_create_ax=do_not_create_ax,
+        _redraw=_redraw,
         **basemap_kwargs)
-
+            
     if display:
         tmap_new.show()
 
@@ -1973,7 +2033,7 @@ def tplot_map(
 # Deprecated methods:
 def add_tracks(coords: str | np.ndarray, tmap:Tplot_Map | None = None, display:bool = False, **tracks_plot_kwargs) -> Tplot_Map:
     """Deprecated, method moved to Tplot_Map class object"""
-    logging.warning('The "add_tracks()" method is deprecated. Please use "Tplot_Map.add_tracks()" instead.')
+    logging.warning('The "add_tracks()" method is deprecated. Please use "Tplot_Map.add_paths()" instead.')
     if tmap is None:
         tmap = Tplot_Map()
     tmap.add_paths(coords=coords,**tracks_plot_kwargs)
@@ -1993,7 +2053,7 @@ def add_markers(coords: str | np.ndarray | list[np.ndarray], tmap:Tplot_Map | No
 
 def add_station_fovs(coords: str | np.ndarray | list[np.ndarray], fov_angle = 80.0, tmap:Tplot_Map | None = None, display:bool = False, **station_fov_plot_kwargs) -> Tplot_Map:
     """Deprecated, method moved to Tplot_Map class object"""
-    logging.warning('The "add_station_fovs()" method is deprecated. Please use "Tplot_Map.add_station_fovs()" instead.')
+    logging.warning('The "add_station_fovs()" method is deprecated. Please use "Tplot_Map.add_caps()" instead.')
     if tmap is None:
         tmap = Tplot_Map()
     tmap.add_caps(coords=coords, fov_angle = fov_angle, **station_fov_plot_kwargs)

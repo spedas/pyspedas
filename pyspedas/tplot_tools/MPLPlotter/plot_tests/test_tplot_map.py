@@ -376,15 +376,6 @@ class TplotMapInitTestCases(TplotMapTestCase):
             self.assertIn(f"'{plot_type}' :", text)
         self.assertIn("'linewidth': 3", text)
 
-    def test_deprecated_params_mirror_map_options(self):
-        """The deprecated params attribute still mirrors map_options."""
-        fig, ax = plt.subplots()
-        tmap = Tplot_Map(ax=ax)
-        self.assertEqual(tmap.params.basemap, tmap.map_options["basemap"])
-        self.assertEqual(tmap.params.drawcoastlines, tmap.map_options["drawcoastlines"])
-        tmap.add_coastlines(linewidth=2)
-        self.assertEqual(tmap.params.drawcoastlines["linewidth"], 2)
-
 
 class TplotMapFeatureTestCases(TplotMapTestCase):
     """The Tplot_Map wrappers for Basemap features."""
@@ -480,8 +471,7 @@ class TplotMapPlotTestCases(TplotMapTestCase):
                        markersize=8, linestyle="dashed", linewidth=3)
         self.assertEqual(tmap.map_options["add_paths"], {
             "color": "b", "marker": "d", "markersize": 8,
-            "linestyle": "dashed", "linewidth": 3, "latlon": True,
-        })
+            "linestyle": "dashed", "linewidth": 3})
         self.assertEqual(len(ax.lines), 2)
         self.assert_line_at(tmap, ax.lines[0], SQUARE_LAT_LON)
         self.assert_line_at(tmap, ax.lines[1], get_data("second_square").y)
@@ -770,10 +760,11 @@ class TplotMapFunctionTestCases(TplotMapTestCase):
                 self.assertEqual(tmap.map_options[plot_type], {})
 
     def test_reuse_existing_map(self):
-        """A new map built from an existing one keeps its Axes, view and options."""
+        """A new map built from an existing one keeps its Axes, view, and options."""
         first = tplot_map(view="Northern Europe", land_color="tan")
         second = tplot_map(tmap=first)
         self.assertIs(second.ax, first.ax)
+        # view does not get inherited (it applies center to inherited map_options)
         self.assertEqual(second.view, "Northern Europe")
         self.assertEqual(second.map_options["basemap"]["lat_0"], 65)
         self.assertEqual(second.map_options["fillcontinents"]["color"], "tan")
@@ -786,8 +777,10 @@ class TplotMapFunctionTestCases(TplotMapTestCase):
                            range=(-2e6, -1e6, 2e6, 1e6), range_is_xy=True)
 
         self.assertIs(second.ax, first.ax)
-        self.assertEqual(second.projparams["lon_0"], -100)
-        self.assertEqual(second.projparams["lat_0"], 40)
+        self.assertEqual(second.map_options["basemap"]["lon_0"], -100)
+        self.assertEqual(second.map_options["basemap"]["lat_0"], 40)
+        # changing center should have changed view to None
+        self.assertIsNone(second.view)
         self.assertEqual(first.map_options["basemap"]["lon_0"], 260)
         self.assertEqual(second.map_options["fillcontinents"]["color"], "tan")
         self.assertTrue(old_collections)
@@ -796,19 +789,210 @@ class TplotMapFunctionTestCases(TplotMapTestCase):
         np.testing.assert_allclose(np.diff(second.ax.get_ylim()), [2e6])
 
     def test_change_view_and_projection_on_separate_axes(self):
-        first = tplot_map(view="North America")
-        _, ax = plt.subplots()
-        second = tplot_map(tmap=first, ax=ax, view="Northern Europe",
+        # shows that with a new axes object, the original map will remain unchanged
+        _, ax1 = plt.subplots()
+        first = tplot_map(view="North America",ax=ax1)
+        _, ax2 = plt.subplots()
+        second = tplot_map(tmap=first, ax=ax2, view="Northern Europe",
                            projection="laea", range=(-40, 10, 80, 70))
 
-        self.assertIs(second.ax, ax)
+        self.assertFalse(second.ax == first.ax)
+        self.assertEqual(second.view, "Northern Europe")
         self.assertEqual(second.projection, "laea")
-        self.assertEqual(second.projparams["lon_0"], 20)
+        self.assertEqual(second.map_options["basemap"]["lon_0"], 20)
         np.testing.assert_allclose([second.llcrnrlon, second.llcrnrlat,
                                     second.urcrnrlon, second.urcrnrlat],
                                    [-40, 10, 80, 70])
         self.assertTrue(first.ax.collections)
 
+    def test_center_position_precedence_tplot_map(self):
+        """lon_0,lat_0 precedence should be: view, center, basemap kwargs, option_dict, tmap, and finally Tplot_Map default (0,0)"""
+        first = tplot_map(center=(53,63),do_not_create_ax=True)
+
+        # check inheritance over default
+        second = tplot_map(tmap=first,do_not_create_ax=True)
+        np.testing.assert_allclose([second.map_options["basemap"]["lon_0"],
+                                    second.map_options["basemap"]["lat_0"]],
+                                    [53, 63])
+
+        # check tmap provides lat_0 if missing
+        second = tplot_map(option_dict={"basemap":{"lon_0":3}},tmap=first,do_not_create_ax=True)
+        np.testing.assert_allclose([second.map_options["basemap"]["lon_0"],
+                                    second.map_options["basemap"]["lat_0"]],
+                                    [3, 63])
+        # make sure it doesn't overwrite original
+        np.testing.assert_allclose([first.map_options["basemap"]["lon_0"],
+                                    first.map_options["basemap"]["lat_0"]],
+                                    [53, 63])
+
+        # check tmap provides lon_0 if missing
+        second = tplot_map(option_dict={"basemap":{"lat_0":6}},tmap=first,do_not_create_ax=True)
+        np.testing.assert_allclose([second.map_options["basemap"]["lon_0"],
+                                    second.map_options["basemap"]["lat_0"]],
+                                    [53, 6])
+        # make sure it doesn't overwrite original
+        np.testing.assert_allclose([first.map_options["basemap"]["lon_0"],
+                                    first.map_options["basemap"]["lat_0"]],
+                                    [53, 63])
+
+        # check option_dict can completely supercede existing basemap        
+        second = tplot_map(option_dict={"basemap":{"lon_0":3,"lat_0":6}},tmap=first,do_not_create_ax=True)
+        np.testing.assert_allclose([second.map_options["basemap"]["lon_0"],
+                                    second.map_options["basemap"]["lat_0"]],
+                                    [3, 6])
+        # make sure it doesn't overwrite original
+        np.testing.assert_allclose([first.map_options["basemap"]["lon_0"],
+                                    first.map_options["basemap"]["lat_0"]],
+                                    [53, 63])
+
+        # check option_dict provides lat_0 if missing from basemap kwargs:
+        with self.assertLogs(level=logging.WARNING) as captured:
+            second = tplot_map(lon_0=12,option_dict={"basemap":{"lon_0":3,"lat_0":6}},tmap=first,do_not_create_ax=True)
+        self.assertTrue(any("User-specified lon_0 already in 'option_dict['basemap']'; using user-specified value instead..." 
+                            in record.getMessage() for record in captured.records))
+        np.testing.assert_allclose([second.map_options["basemap"]["lon_0"],
+                                    second.map_options["basemap"]["lat_0"]],
+                                    [12, 6])
+        # make sure it doesn't overwrite original
+        np.testing.assert_allclose([first.map_options["basemap"]["lon_0"],
+                                    first.map_options["basemap"]["lat_0"]],
+                                    [53, 63])
+
+        # check option_dict provides lon_0 if missing from basemap kwargs:        
+        with self.assertLogs(level=logging.WARNING) as captured:
+            second = tplot_map(lat_0=24,option_dict={"basemap":{"lon_0":3,"lat_0":6}},tmap=first,do_not_create_ax=True)
+        self.assertTrue(any("User-specified lat_0 already in 'option_dict['basemap']'; using user-specified value instead..." 
+                            in record.getMessage() for record in captured.records))
+        np.testing.assert_allclose([second.map_options["basemap"]["lon_0"],
+                                    second.map_options["basemap"]["lat_0"]],
+                                    [3, 24])
+        # make sure it doesn't overwrite original
+        np.testing.assert_allclose([first.map_options["basemap"]["lon_0"],
+                                    first.map_options["basemap"]["lat_0"]],
+                                    [53, 63])                
+
+        # check basemap kwargs can completely supercede existing option_dict        
+        with self.assertLogs(level=logging.WARNING) as captured:
+            second = tplot_map(lon_0=12,lat_0=24,option_dict={"basemap":{"lon_0":3,"lat_0":6}},tmap=first,do_not_create_ax=True)
+        self.assertTrue(any("User-specified lon_0 already in 'option_dict['basemap']'; using user-specified value instead..." 
+                            in record.getMessage() for record in captured.records))
+        self.assertTrue(any("User-specified lat_0 already in 'option_dict['basemap']'; using user-specified value instead..."
+                            in record.getMessage() for record in captured.records))
+        np.testing.assert_allclose([second.map_options["basemap"]["lon_0"],
+                                    second.map_options["basemap"]["lat_0"]],
+                                    [12, 24])
+        # make sure it doesn't overwrite original
+        np.testing.assert_allclose([first.map_options["basemap"]["lon_0"],
+                                    first.map_options["basemap"]["lat_0"]],
+                                    [53, 63])
+
+        # check center can completely supercede existing basemap kwargs       
+        with self.assertLogs(level=logging.WARNING) as captured:
+            second = tplot_map(center=(180,36), lon_0=12,lat_0=24,option_dict={"basemap":{"lon_0":3,"lat_0":6}},tmap=first,do_not_create_ax=True)
+        self.assertTrue(any("Options 'lon_0' or 'lat_0' were provided as kwargs, but 'center' was provided as well; using 'center' for center position..." 
+                            in record.getMessage() for record in captured.records))
+        self.assertTrue(any("User-specified lon_0 already in 'option_dict['basemap']'; using user-specified value instead..." 
+                            in record.getMessage() for record in captured.records))
+        self.assertTrue(any("User-specified lat_0 already in 'option_dict['basemap']'; using user-specified value instead..."
+                            in record.getMessage() for record in captured.records))
+        np.testing.assert_allclose([second.map_options["basemap"]["lon_0"],
+                                    second.map_options["basemap"]["lat_0"]],
+                                    [180, 36])
+        # make sure it doesn't overwrite original
+        np.testing.assert_allclose([first.map_options["basemap"]["lon_0"],
+                                    first.map_options["basemap"]["lat_0"]],
+                                    [53, 63])
+
+        # check view can completely supercede existing center       
+        with self.assertLogs(level=logging.WARNING) as captured:
+            second = tplot_map(view = "Northern Europe", 
+                               center=(180,36), 
+                               lon_0=12,lat_0=24,
+                               option_dict={"basemap":{"lon_0":3,"lat_0":6}},
+                               tmap=first,
+                               do_not_create_ax=True)
+        self.assertTrue(any("Options 'lon_0' or 'lat_0' were provided as kwargs, but 'center' was provided as well; using 'center' for center position..." 
+                            in record.getMessage() for record in captured.records))
+        self.assertTrue(any("User-specified lon_0 already in 'option_dict['basemap']'; using user-specified value instead..." 
+                            in record.getMessage() for record in captured.records))
+        self.assertTrue(any("User-specified lat_0 already in 'option_dict['basemap']'; using user-specified value instead..."
+                            in record.getMessage() for record in captured.records))
+        self.assertTrue(any("Changing existing lon_0, lat_0 to Northern Europe view..." 
+                            in record.getMessage() for record in captured.records))
+        np.testing.assert_allclose([second.map_options["basemap"]["lon_0"],
+                                    second.map_options["basemap"]["lat_0"]],
+                                    [20, 65])
+        # make sure it doesn't overwrite original
+        np.testing.assert_allclose([first.map_options["basemap"]["lon_0"],
+                                    first.map_options["basemap"]["lat_0"]],
+                                    [53, 63])
+
+    def test_center_position_precedence_Tplot_Map(self):
+        """lon_0,lat_0 precedence should be: view, basemap kwargs, option_dict, and finally Tplot_Map default (0,0)"""
+        first = Tplot_Map(option_dict={"basemap":{"lon_0":3}},do_not_create_ax=True)
+        np.testing.assert_allclose([first.map_options["basemap"]["lon_0"],
+                                    first.map_options["basemap"]["lat_0"]],
+                                    [3, 0])
+        first = Tplot_Map(option_dict={"basemap":{"lat_0":6}},do_not_create_ax=True)
+        np.testing.assert_allclose([first.map_options["basemap"]["lon_0"],
+                                    first.map_options["basemap"]["lat_0"]],
+                                    [0, 6])
+        first = Tplot_Map(option_dict={"basemap":{"lon_0":3,"lat_0":6}},do_not_create_ax=True)
+        np.testing.assert_allclose([first.map_options["basemap"]["lon_0"],
+                                    first.map_options["basemap"]["lat_0"]],
+                                    [3, 6])
+
+        with self.assertLogs(level=logging.WARNING) as captured:
+            first = Tplot_Map(lon_0=12,option_dict={"basemap":{"lon_0":3,"lat_0":6}},do_not_create_ax=True)
+        self.assertTrue(any("User-specified lon_0 already in 'option_dict['basemap']'; using user-specified value instead..." 
+                            in record.getMessage() for record in captured.records))
+        np.testing.assert_allclose([first.map_options["basemap"]["lon_0"],
+                                    first.map_options["basemap"]["lat_0"]],
+                                    [12, 6])
+        with self.assertLogs(level=logging.WARNING) as captured:
+            first = Tplot_Map(lat_0=24,option_dict={"basemap":{"lon_0":3,"lat_0":6}},do_not_create_ax=True)
+        self.assertTrue(any("User-specified lat_0 already in 'option_dict['basemap']'; using user-specified value instead..." 
+                            in record.getMessage() for record in captured.records))
+        np.testing.assert_allclose([first.map_options["basemap"]["lon_0"],
+                                    first.map_options["basemap"]["lat_0"]],
+                                    [3, 24])
+        with self.assertLogs(level=logging.WARNING) as captured:
+            first = Tplot_Map(lon_0=12,lat_0=24,option_dict={"basemap":{"lon_0":3,"lat_0":6}},do_not_create_ax=True)
+        self.assertTrue(any("User-specified lon_0 already in 'option_dict['basemap']'; using user-specified value instead..." 
+                            in record.getMessage() for record in captured.records))
+        self.assertTrue(any("User-specified lat_0 already in 'option_dict['basemap']'; using user-specified value instead..."
+                            in record.getMessage() for record in captured.records))
+        np.testing.assert_allclose([first.map_options["basemap"]["lon_0"],
+                                    first.map_options["basemap"]["lat_0"]],
+                                    [12, 24])
+
+        # check view can completely supercede existing center       
+        with self.assertLogs(level=logging.WARNING) as captured:
+            first = Tplot_Map(view = "Northern Europe",
+                               lon_0=12,lat_0=24,
+                               option_dict={"basemap":{"lon_0":3,"lat_0":6}},
+                               do_not_create_ax=True)
+        self.assertTrue(any("User-specified lon_0 already in 'option_dict['basemap']'; using user-specified value instead..." 
+                            in record.getMessage() for record in captured.records))
+        self.assertTrue(any("User-specified lat_0 already in 'option_dict['basemap']'; using user-specified value instead..."
+                            in record.getMessage() for record in captured.records))
+        self.assertTrue(any("Changing existing lon_0, lat_0 to Northern Europe view..." 
+                            in record.getMessage() for record in captured.records))
+        np.testing.assert_allclose([first.map_options["basemap"]["lon_0"],
+                                    first.map_options["basemap"]["lat_0"]],
+                                    [20, 65])
+        
+    def test_view_set_when_not_specified(self):
+        """Instead of directly inheriting view, it should set correct view if lon_0 and lat_0 match view option"""
+        first = tplot_map(center=(20,65),do_not_create_ax=True)
+        self.assertTrue(first.view,"Northern Europe")
+
+        second = tplot_map(tmap=first,do_not_create_ax=True)
+        self.assertTrue(second.view,"Northern Europe")
+
+        second = tplot_map(center=(12, 24),tmap=first,do_not_create_ax=True)
+        self.assertIsNone(second.view)
+        
     def test_invalid_center_and_range(self):
         with self.assertRaises(ValueError):
             tplot_map(center=(0, 0, 0))
@@ -825,6 +1009,10 @@ class TplotMapFunctionTestCases(TplotMapTestCase):
         self.assertTrue(os.path.isfile(filename))
         if global_display:
             tmap.show()
+
+    def test_tplot_map_passing_list_as_centers(self):
+        first = tplot_map(center=(260,50))
+        first.show()
 
 
 class DeprecatedFunctionTestCases(TplotMapTestCase):
