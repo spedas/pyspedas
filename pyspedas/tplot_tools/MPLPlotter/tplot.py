@@ -227,6 +227,45 @@ def gather_pseudovar_props(pseudovars:list[str]):
     return output_dict
 
 
+def apply_figure_margins(fig):
+    """Apply the global xmargin and ymargin options to a figure that uses constrained layout.
+
+    xmargin is [left, right] and ymargin is [bottom, top], both in inches. The
+    options are read from pyspedas.tplot_tools.tplot_opt_glob at draw time,
+    because tplot_restore() rebinds that dictionary. The margins are applied by
+    shrinking the rectangle the constrained layout engine works inside, so
+    colorbars, legends and pseudovariable panels are still laid out by the engine.
+    """
+    xmargin = pyspedas.tplot_tools.tplot_opt_glob.get('xmargin')
+    ymargin = pyspedas.tplot_tools.tplot_opt_glob.get('ymargin')
+    if xmargin is None and ymargin is None:
+        return
+    width, height = fig.get_size_inches()
+    margins = []
+    for name, value in (('xmargin', xmargin), ('ymargin', ymargin)):
+        if value is None:
+            margins.append((0.0, 0.0))
+            continue
+        try:
+            first, second = (float(v) for v in value)
+        except (TypeError, ValueError):
+            logging.warning("tplot: %s must be a two-element list of inches, ignoring it", name)
+            margins.append((0.0, 0.0))
+            continue
+        extent = width if name == 'xmargin' else height
+        if first < 0 or second < 0 or first + second >= extent:
+            logging.warning("tplot: %s must be non-negative and smaller than the figure size, ignoring it", name)
+            margins.append((0.0, 0.0))
+            continue
+        margins.append((first, second))
+    (left, right), (bottom, top) = margins
+    engine = fig.get_layout_engine()
+    if engine is None:
+        return
+    engine.set(rect=(left / width, bottom / height,
+                     1.0 - (left + right) / width, 1.0 - (bottom + top) / height))
+
+
 def tplot(variables,
           trange=None,
           var_label=None,
@@ -403,6 +442,7 @@ def tplot(variables,
     if fig is None and axis is None:
         fig, axes = plt.subplots(nrows=num_panels, sharex=True, gridspec_kw={'height_ratios': panel_sizes}, layout='constrained')
         fig.set_size_inches(xsize, ysize)
+        apply_figure_margins(fig)
         plot_title = pyspedas.tplot_tools.tplot_opt_glob['title_text']
         fig.suptitle(plot_title)
         if (plot_title is not None) and plot_title != '':
