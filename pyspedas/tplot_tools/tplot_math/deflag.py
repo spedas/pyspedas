@@ -155,58 +155,43 @@ def deflag(tvar, flag=None, newname=None, method=None, fillval=None):
             ny = 1
         else:
             ny = data.shape[1]
-        for i in range(nf):
-            if np.isnan(flag[i]):  # NaN flags need special handling
-                flag_is_nan = True
-            else:
-                flag_is_nan = False
-            for k in range(ny):
-                #print(data[:, k])
-                if (flag_is_nan):
-                    flagged_data = np.argwhere(np.isnan(data[:, k])).flatten()
+        for k in range(ny):
+            # Combine all the flags into one mask, so that a value flagged by one flag is never
+            # used as a good neighbor for another, and "no unflagged data" is judged for all flags together.
+            flagged_mask = np.zeros(ntimes, dtype=bool)
+            for fl in flag:
+                if np.isnan(fl):  # NaN flags need special handling
+                    flagged_mask |= np.isnan(data[:, k])
                 else:
-                    flagged_data = np.argwhere(data[:, k] == flag[i]).flatten()
-                if len(flagged_data) > 0:
-                    if flag_is_nan:
-                        okval = np.argwhere(np.isfinite(data[:, k])).flatten()
-                    else:
-                        okval = np.argwhere(data[:, k] != flag[i]).flatten()
+                    flagged_mask |= data[:, k] == fl
+            flagged_data = np.argwhere(flagged_mask).flatten()
+            if len(flagged_data) > 0:
+                okval = np.argwhere(~flagged_mask).flatten()
 
-                    if len(okval) == 0 and method in ['linear', 'repeat']:
-                        logging.info('No unflagged data in %s, returning', tvar)
-                        return
-                    if method == 'repeat':  # flagged data repeats the previous unflagged value
-                        for j in range(ntimes):
-                            if (flag_is_nan):
-                                if np.isnan(data[j, k]):
-                                    if j == 0:
-                                        data[j, k] = data[okval[0], k]
-                                    else:
-                                        data[j, k] = data[j-1, k]
-                            else:
-                                if data[j, k] == flag[i]:
-                                    if j == 0:
-                                        data[j, k] = data[okval[0], k]
-                                    else:
-                                        data[j, k] = data[j-1, k]
-                        #print("After repeat: ", data[:, k])
-                    elif method == 'replace':
-                        if fillval is None:
-                            fv = np.nan
+                if len(okval) == 0 and method in ['linear', 'repeat']:
+                    logging.info('No unflagged data in %s, returning', tvar)
+                    return
+                if method == 'repeat':  # flagged data repeats the previous unflagged value
+                    for j in flagged_data:
+                        if j == 0:
+                            data[j, k] = data[okval[0], k]
                         else:
-                            fv = fillval
-                        data[flagged_data, k] = fv
-                        #print("After replace: ", data[:,k])
-                    else:  # method = 'linear'
-                        # interpolate flagged data, using np.interp
-                        dataj = data[okval, k]
-                        timej = time[okval]
-                        timej_flagged = time[flagged_data]
-                        dataj_interpd = np.interp(timej_flagged, timej, dataj)
-                        data[flagged_data, k] = dataj_interpd
-                        #print("After linear: ", data[:,k])
-                else:
-                    logging.info("No flagged data in %s", tvar)
+                            data[j, k] = data[j-1, k]
+                elif method == 'replace':
+                    if fillval is None:
+                        fv = np.nan
+                    else:
+                        fv = fillval
+                    data[flagged_data, k] = fv
+                else:  # method = 'linear'
+                    # interpolate flagged data, using np.interp
+                    dataj = data[okval, k]
+                    timej = time[okval]
+                    timej_flagged = time[flagged_data]
+                    dataj_interpd = np.interp(timej_flagged, timej, dataj)
+                    data[flagged_data, k] = dataj_interpd
+            else:
+                logging.info("No flagged data in %s", tvar)
 
         if newname is None:
             if alen == 2:

@@ -458,6 +458,12 @@ class TestAnalysisFunctions(unittest.TestCase):
         np.testing.assert_array_equal(get_data("intflag_linear").y, [1.0, 2.5, 4.0])
         tdeflag("intflag", flag=100, method="replace", newname="intflag_replace")
         np.testing.assert_array_equal(get_data("intflag_replace").y, [1.0, np.nan, 4.0])
+        
+    def test_tdeflag_multiple_flags_linear(self):
+        """A value flagged by one flag must not be used to interpolate over another flag."""
+        store_data("multiflag", data={"x": [1.0, 2.0, 3.0, 4.0], "y": [100.0, 200.0, 100.0, 5.0]})
+        tdeflag("multiflag", flag=[100.0, 200.0], method="linear", newname="multiflag_linear")
+        np.testing.assert_array_equal(get_data("multiflag_linear").y, [5.0, 5.0, 5.0, 5.0])
 
     def test_tdeflag_2d(self):
         """Test tdeflag."""
