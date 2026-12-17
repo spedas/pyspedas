@@ -43,6 +43,7 @@ PySPEDAS makes creating multi-mission, multi-instrument figures simple, e.g., to
    examples_and_tutorials
    getting_help
    managing_preferences
+   citing_pyspedas
 
 .. toctree::
    :maxdepth: 1
