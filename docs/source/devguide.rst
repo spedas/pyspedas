@@ -103,7 +103,8 @@ The definitive documentation is at
 `pyspedas.readthedocs.io <https://pyspedas.readthedocs.io/>`_. We build it with
 Sphinx and the Read the Docs theme. The ``docs/`` directory contains the RST
 sources, indices, images and build scripts. Pushing to ``master`` triggers a
-rebuild on Read the Docs.
+rebuild on Read the Docs. For release preparation, documentation versioning
+and DOI management, see the :doc:`administrators guide <adminguide>`.
 
 Pages under ``docs/source/`` follow the package structure: mission pages describe
 load routines, while other pages cover coordinate transforms, field modeling,
