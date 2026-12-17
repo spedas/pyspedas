@@ -96,8 +96,8 @@ def tplot_options(option, value):
         style               str          The matplotlib plot style to use
         xsize               flt          The size of the plot window in the X dimension (units of inches)
         ysize               flt          The size of the plot window in the Y dimension (units of inches)
-        xmargin             [flt, flt]   The width of the left and right margins of the plot (in inches)
-        ymargin             [flt, flt]   The height of the top and bottom margins of the plot (in inches)
+        xmargin             [flt, flt]   The widths of the [left, right] margins of the plot (in inches), applied when tplot() makes the figure
+        ymargin             [flt, flt]   The heights of the [bottom, top] margins of the plot (in inches), applied when tplot() makes the figure
         varlabel_style      str          Set to 'extra_axes' for each variable on its own axis, or 'extra_panel' for a more compact display in a single panel
         background          color        Background color for the figure and all panels. Accepts any matplotlib color.
         foreground          color        Default color for titles, labels, ticks, spines, legends, annotations, and colorbars.

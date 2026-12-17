@@ -243,5 +243,108 @@ class GridBackgroundPlotOptionsTestCases(unittest.TestCase):
         self.assertFalse(any(line.get_visible() for line in axes.get_ygridlines()))
 
 
+
+class FigureMarginOptionsTestCases(unittest.TestCase):
+    """xmargin and ymargin (inches) must move the panels under constrained layout."""
+
+    def setUp(self):
+        del_data("*")
+        t = np.arange(10.0)
+        store_data("line1", data={"x": t, "y": t})
+        store_data("line2", data={"x": t, "y": t[::-1]})
+        spec = np.random.RandomState(0).rand(10, 6) + 1.0
+        store_data("spec1", data={"x": t, "y": spec, "v": np.arange(1.0, 7.0)})
+        store_data("spec2", data={"x": t, "y": spec, "v": np.arange(7.0, 13.0)})
+        options("spec1", "spec", True)
+        options("spec2", "spec", True)
+        tplot_options("xmargin", None)
+        tplot_options("ymargin", None)
+        tplot_options("varlabel_style", None)
+
+    def tearDown(self):
+        tplot_options("xmargin", None)
+        tplot_options("ymargin", None)
+        del_data("*")
+        plt.close("all")
+
+    @staticmethod
+    def _extent(axes):
+        """Return (left, right, bottom, top) gaps of all axes, colorbars included, in inches."""
+        fig = np.atleast_1d(axes)[0].figure
+        fig.canvas.draw()
+        width, height = fig.get_size_inches()
+        boxes = [ax.get_tightbbox().transformed(fig.dpi_scale_trans.inverted()) for ax in fig.axes]
+        return (
+            min(b.x0 for b in boxes),
+            width - max(b.x1 for b in boxes),
+            min(b.y0 for b in boxes),
+            height - max(b.y1 for b in boxes),
+        )
+
+    def _assert_margins(self, variables, xmargin, ymargin):
+        _, base_axes = tplot(variables, display=False, return_plot_objects=True)
+        base = self._extent(base_axes)
+        plt.close("all")
+        tplot_options("xmargin", xmargin)
+        tplot_options("ymargin", ymargin)
+        fig, axes = tplot(variables, display=False, return_plot_objects=True)
+        got = self._extent(axes)
+        self.assertGreaterEqual(got[0], xmargin[0] - 0.05)
+        self.assertGreaterEqual(got[1], xmargin[1] - 0.05)
+        self.assertGreaterEqual(got[2], ymargin[0] - 0.05)
+        self.assertGreaterEqual(got[3], ymargin[1] - 0.05)
+        # The unmodified plot is not already wider than the margins we asked for.
+        self.assertLess(base[0], xmargin[0])
+        self.assertLess(base[1], xmargin[1])
+        self.assertLess(base[2], ymargin[0])
+        self.assertLess(base[3], ymargin[1])
+        return fig, axes
+
+    def test_margins_line_panels(self):
+        self._assert_margins(["line1", "line2"], [1.5, 1.0], [0.8, 0.6])
+
+    def test_margins_spectrogram_panels_with_colorbars(self):
+        fig, axes = self._assert_margins(["spec1", "spec2"], [1.5, 1.0], [0.8, 0.6])
+        # Each spectrogram keeps its colorbar axes inside the figure.
+        self.assertGreaterEqual(len(fig.axes), 4)
+        for ax in fig.axes:
+            box = ax.get_position()
+            self.assertGreaterEqual(box.x0, 0.0)
+            self.assertLessEqual(box.x1, 1.0)
+
+    def test_margins_pseudovariable_of_spectra(self):
+        store_data("combined_spec", ["spec1", "spec2"])
+        self._assert_margins(["line1", "combined_spec"], [1.5, 1.0], [0.8, 0.6])
+
+    def test_margins_with_legend_outside_axes(self):
+        options("line1", "legend_names", ["a long legend entry"])
+        options("line1", "legend_location", "center left")
+        self._assert_margins(["line1", "line2"], [1.5, 1.0], [0.8, 0.6])
+
+    def test_margins_with_var_label_panel(self):
+        tplot_options("varlabel_style", "extra_panel")
+        _, base_axes = tplot(["line1", "line2"], var_label="line2", display=False, return_plot_objects=True)
+        base = self._extent(base_axes)
+        plt.close("all")
+        tplot_options("xmargin", [1.5, 1.0])
+        _, axes = tplot(["line1", "line2"], var_label="line2", display=False, return_plot_objects=True)
+        got = self._extent(axes)
+        self.assertGreater(got[0], base[0] + 0.5)
+
+    def test_invalid_margins_are_ignored(self):
+        _, base_axes = tplot(["line1"], display=False, return_plot_objects=True)
+        base = self._extent(base_axes)
+        plt.close("all")
+        tplot_options("xmargin", [-1.0, 1.0])
+        tplot_options("ymargin", [100.0, 100.0])
+        with self.assertLogs(level="WARNING"):
+            _, axes = tplot(["line1"], display=False, return_plot_objects=True)
+        self.assertEqual(self._extent(axes), base)
+
+    def test_unset_margins_leave_layout_unchanged(self):
+        fig, _ = tplot(["line1"], display=False, return_plot_objects=True)
+        self.assertEqual(fig.get_layout_engine().get()["rect"], (0, 0, 1, 1))
+
+
 if __name__ == "__main__":
     unittest.main()
