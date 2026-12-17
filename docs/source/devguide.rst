@@ -443,7 +443,25 @@ can complicate subsequent PR history and may cause merge conflicts.
 Build and release process
 --------------------------
 
-Release preparation uses two Zenodo workflows:
+The version in ``[project].version`` in ``pyproject.toml`` also supplies the
+``|release|`` string displayed in the documentation. Keep a prerelease version
+on ``master`` between releases so that development documentation is clearly
+distinguished from documentation built from a final release tag. Use the
+``pdm-bump`` plugin to manage this version.
+
+Release preparation uses the following steps, including two Zenodo workflows:
+
+#. On the release branch, finalize the version before reserving the DOI. If the
+   anticipated release is already represented by a prerelease version, run:
+
+   .. code-block:: bash
+
+      pdm bump no-pre-release
+
+   For example, this changes ``2.3.1a1`` to ``2.3.1`` without incrementing the
+   micro number again. If starting from a final version instead, use the
+   appropriate bump command (for example, ``pdm bump micro`` changes ``2.3.0``
+   to ``2.3.1``). Check and commit the version change.
 
 #. Run ``zenodo_draft`` manually on the release branch.  It creates or reuses a
    draft in the configured concept, reserves a version DOI, updates
@@ -458,6 +476,21 @@ Release preparation uses two Zenodo workflows:
    ``release: types: [published]`` trigger.
 #. Inspect and update the metadata and files on Zenodo, then publish the record
    manually.  This final step is the irreversible QA gate.
+#. After completing the release, start a fresh branch from updated ``master``
+   to set the next development version. For an anticipated micro release, run:
+
+   .. code-block:: bash
+
+      pdm bump pre-release --pre alpha
+
+   For example, this changes ``2.3.1`` to ``2.3.2a1``. The command already
+   increments the micro number; do not run ``pdm bump micro`` first. Commit the
+   change and submit a pull request so that ``master`` and its ``latest``
+   documentation display the prerelease version. Leave the completed release
+   tag pointing to the final-version commit. When preparing the next release,
+   use ``pdm bump no-pre-release`` as described above. If the planned release
+   changes to a minor or major release, adjust the intended version before
+   finalizing it.
 
 The production token is stored as the ``ZENODO_API_KEY`` Actions secret.  For
 sandbox testing, also configure ``ZENODO_SANDBOX_API_KEY`` and supply the
