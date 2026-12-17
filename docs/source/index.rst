@@ -5,9 +5,9 @@
 
 :tocdepth: 3
 
-PySPEDAS Documentation
-====================================
-|build| |coverage| |version| |quality| |status| |license|
+PySPEDAS |release| Documentation
+==============================================
+|build| |coverage| |pypi_version| |status| |license|
 
 PySPEDAS is an implementation of the Space Physics Environment Data Analysis Software (SPEDAS) framework in Python.
 
@@ -43,6 +43,7 @@ PySPEDAS makes creating multi-mission, multi-instrument figures simple, e.g., to
    examples_and_tutorials
    getting_help
    managing_preferences
+   citing_pyspedas
 
 .. toctree::
    :maxdepth: 1
@@ -82,6 +83,8 @@ PySPEDAS makes creating multi-mission, multi-instrument figures simple, e.g., to
 .. |build| image:: https://github.com/spedas/pyspedas/workflows/build/badge.svg
 .. |coverage| image:: https://coveralls.io/repos/github/spedas/pyspedas/badge.svg
 .. |version| image:: https://img.shields.io/pypi/v/pyspedas.svg
-.. |quality| image:: https://img.shields.io/lgtm/grade/python/g/spedas/pyspedas.svg?logo=lgtm&logoWidth=18
 .. |status| image:: https://img.shields.io/pypi/status/pyspedas.svg
 .. |license| image:: https://img.shields.io/pypi/l/pyspedas.svg
+.. |pypi_version| image:: https://img.shields.io/pypi/v/pyspedas.svg?label=PyPI%20latest
+   :target: https://pypi.org/project/pyspedas/
+   :alt: Latest version on PyPI

@@ -122,6 +122,10 @@
           "kind": "file"
         },
         {
+          "path": "docs/source/adminguide.rst",
+          "kind": "file"
+        },
+        {
           "path": "pyproject.toml",
           "kind": "file"
         },
@@ -227,6 +231,10 @@
         },
         {
           "path": "docs/source/devguide.rst",
+          "kind": "file"
+        },
+        {
+          "path": "docs/source/adminguide.rst",
           "kind": "file"
         },
         {

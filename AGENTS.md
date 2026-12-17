@@ -26,6 +26,7 @@ related_files:
   - CONTRIBUTING.md
   - README.md
   - docs/source/devguide.rst
+  - docs/source/adminguide.rst
   - pyproject.toml
   - pdm.lock
   - .github/workflows/quick_tests.yml
@@ -112,6 +113,8 @@ source files, tests, documentation and images, including files created by an
 agent. Keep downloaded data, local environments and scratch files out of commits.
 See `CONTRIBUTING.md` and `docs/source/devguide.rst` for the human development
 process; `README.md` provides a brief overview.
+See `docs/source/adminguide.rst` for release preparation, documentation
+versioning and DOI management.
 
 ## How a loader works
 

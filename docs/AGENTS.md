@@ -9,6 +9,7 @@ related_files:
   - docs/source/conf.py
   - docs/source/index.rst
   - docs/source/devguide.rst
+  - docs/source/adminguide.rst
   - docs/source/contributing.rst
   - CONTRIBUTING.md
   - README.md
@@ -91,7 +92,9 @@ API changes or becomes stable. No runtime warning or decorator is required.
 
 ## Developer and contributor guidance
 
-`docs/source/devguide.rst` holds the detailed human development process.
+`docs/source/devguide.rst` holds the detailed human development process,
+including local documentation builds. `docs/source/adminguide.rst` covers
+release preparation, documentation versioning and DOI management.
 `CONTRIBUTING.md` provides a contributor checklist and `README.md` a brief
 introduction with links. Keep `docs/source/contributing.rst` consistent with
 those documents and link to the developer guide for details. When changing
