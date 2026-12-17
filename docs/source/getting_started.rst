@@ -10,7 +10,7 @@ Requirements
 PySPEDAS supports Windows, macOS and Linux.
 
 At this writing (December 2026), the core PySPEDAS features are compatible with Python versions 3.10 through 3.14.
-Some optional extras (for example, the basemap package used to render SECS/EICS data) may only be
+Some optional extras (for example, the basemap package used to plot data on world maps) may only be
 compatible through Python 3.13, and may need extra install steps, or not work at all, for later Python versions.
 
 The following installation guide represents a somewhat minimal approach to getting a working PySPEDAS
@@ -49,7 +49,7 @@ particularly the basemap package (used to create plots on world maps), and the h
 a few weeks ago, it's possible that the rest of the dependencies will catch up soon.
 
 Python 3.13 is well-tested and fully compatible with PySPEDAS, but some users may want to avoid it because of poor performance for some workloads.
-Python 3.12 is a solid choice, and performs better than Python 3.13.  Python 3.14 also works well with PySPEDAS, with the caveat that the ``basemap`` package may not install cleanly via ``pip install``.  That's an optional dependency, but if you do need to plot on world maps, Python 3.14 is still a viable choice.  See below for instructions on how to install it via ``conda`` rather than ``pip``.
+Python 3.12 is a solid choice, and performs better than Python 3.13.  Python 3.14 also works well with PySPEDAS, with the caveat that the ``basemap`` package may not install cleanly via ``pip install``.  That's an optional dependency, so if you don't need to plot data on world maps (e.g. SECS/EICS plots), you can simply install pyspedas without the [maps] extra. If you do need the [maps] extra, Python 3.14 is still a viable choice.  See below for instructions on how to install it via ``conda`` rather than ``pip``.
 
 To install Python using Anaconda, start "Anaconda Navigator".  You should see something like this:
 
