@@ -114,6 +114,8 @@ jobs:
   build-venv:
     needs: prepare
     runs-on: ubuntu-latest
+    outputs:
+      python-version: ${{ steps.setup-python.outputs.python-version }}
     env:
       DEPENDENCY_POLICY: ${{ github.event_name == 'workflow_dispatch' && inputs.dependency_policy || 'default' }}
       PIP_INDEX_URL: https://pypi.org/simple
@@ -137,6 +139,7 @@ jobs:
     - name: Unpack prepared source
       run: tar -xzf source-bundle/pyspedas-source.tar.gz
     - name: Set up Python ${{ matrix.python-version }}
+      id: setup-python
       uses: actions/setup-python@v7
       with:
         python-version: ${{ matrix.python-version }}
@@ -332,10 +335,12 @@ jobs:
     steps:
     # Each parallel test job only downloads the prepared venv; no source checkout
     # or unpack happens here, so there is nothing to shadow the installed package.
-    - name: Set up Python ${{ matrix.python-version }}
+    # The archived venv refers to its builder's interpreter path. Resolve the
+    # exact patch version there once, even when runners have different images.
+    - name: Set up Python ${{ needs.build-venv.outputs.python-version }}
       uses: actions/setup-python@v7
       with:
-        python-version: ${{ matrix.python-version }}
+        python-version: ${{ needs.build-venv.outputs.python-version }}
     - name: Download prepared venv
       uses: actions/download-artifact@v6
       with:
@@ -347,10 +352,12 @@ jobs:
       shell: bash
       run: |
         source ../.venv/bin/activate
-        python - <<'PY'
-        import pyspedas, pathlib, sys
+        ../.venv/bin/python - <<'PY'
+        import pathlib, sys
+        print("sys.executable:", sys.executable, flush=True)
+        print("Python version:", sys.version, flush=True)
+        import pyspedas
         p = pathlib.Path(pyspedas.__file__).resolve()
-        print("sys.executable:", sys.executable)
         print("pyspedas import path:", p)
         print("sys.path[0]:", sys.path[0])
         assert "site-packages" in str(p), f"Still importing from repo: {p}"
@@ -422,7 +429,7 @@ jobs:
           start_time=$(date +%s)
           echo "::group::$name"
           echo "Starting $name tests at `date`"
-          if coverage run -a -m "$module"; then
+          if ../.venv/bin/python -m coverage run -a -m "$module"; then
             status=0
             result="PASS"
           else

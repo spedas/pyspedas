@@ -186,6 +186,8 @@ via `get_data()`, `store_data()`, and similar utilities.
   one test list; register each module once.
 - Quick tests build shared source and wheel artifacts, run quality checks once,
   and restore a shared test environment in parallel subsystem and mission groups.
+  The environment builder exports its resolved Python patch version; every test
+  group installs that exact version and runs the restored venv's Python directly.
   Keep `.github/workflows/quick_tests_inventory.md` synchronized with the active
   modules and group assignments in `.github/workflows/quick_tests.yml`.
 - `quick_tests` runs on pushes and pull requests with `dependency_policy=default`.
