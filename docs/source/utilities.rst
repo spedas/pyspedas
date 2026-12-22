@@ -166,6 +166,14 @@ Arithmetic
 
 .. autofunction:: pyspedas.add_across
 .. autofunction:: pyspedas.avg_data
+
+   For one-minute averages, use ``pyspedas.avg_data("signal", res=60)``.
+   Each timestamp marks the center of a minute, even when the sampling
+   rate changes. To group consecutive samples instead, use
+   ``pyspedas.avg_data("signal", width=69, median=True)``. This takes the
+   median of each group of 69 timestamps and the median of the non-NaN
+   values in each component. A group can span a gap in the observations.
+
 .. autofunction:: pyspedas.derive
 .. autofunction:: pyspedas.deriv_data
 .. autofunction:: pyspedas.tkm2re

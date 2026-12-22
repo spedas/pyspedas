@@ -383,6 +383,164 @@ class TestAnalysisFunctions(unittest.TestCase):
         self.assertTrue(d2[1][-1][0] == 15.0)
         self.assertTrue(len(d2[2]) == len(d2[0]))
 
+    def test_avg_data_width_irregular_times(self):
+        """Width averages follow actual sample times across gaps (#1298)."""
+        store_data("irregular", data={
+            "x": [0, 1, 8, 100, 102, 107, 110],
+            "y": [1, np.nan, 5, 6, 9, 12, 20],
+        })
+        avg_data("irregular", width=3)
+        result = get_data("irregular-avg")
+        assert_allclose(result.times, [3, 103])
+        assert_allclose(result.y, [3, 9])
+
+        avg_data("irregular", width=2, trange=[8, 107])
+        result = get_data("irregular-avg")
+        assert_allclose(result.times, [54, 104.5])
+        assert_allclose(result.y, [5.5, 10.5])
+
+    def test_avg_data_width_nan_gaps(self):
+        """All-NaN windows keep their timestamps when the sampling rate changes."""
+        store_data("gaps", data={
+            "x": [0, 30, 60, 90, 91, 92, 93, 94, 95],
+            "y": [np.nan] * 6 + [1, 3, 20],
+        })
+        for median, expected in [(False, 8), (True, 3)]:
+            with self.subTest(median=median):
+                avg_data("gaps", width=3, median=median)
+                result = get_data("gaps-avg")
+                assert_allclose(result.times, [30, 91, 94])
+                assert_allclose(result.y, [np.nan, np.nan, expected])
+
+    def test_avg_data_median(self):
+        """Outliers affect neither the middle sample time nor the median value."""
+        store_data("spikes", data={
+            "x": [0, 1, 50, 60, 64, 65],
+            "y": [[1, 2], [3, np.nan], [101, 8], [9, 6], [7, 8], [80, 2]],
+        })
+        avg_data("spikes", width=3, median=True)
+        result = get_data("spikes-avg")
+        assert_allclose(result.times, [1, 64])
+        assert_allclose(result.y, [[3, 5], [9, 6]])
+
+        avg_data("spikes", res=60, median=True)
+        result = get_data("spikes-avg")
+        assert_allclose(result.times, [30, 90])
+        assert_allclose(result.y, [[3, 5], [9, 6]])
+
+    @unittest.skipUnless(
+        os.getenv("RUN_PSP_LONG_TEST") == "1",
+        "Set RUN_PSP_LONG_TEST=1 to download and average four months of PSP SPC data",
+    )
+    def test_avg_data_psp_width_gaps(self):
+        """Reproduce #1298 with the original PSP velocity and density records."""
+        trange = ["2020-04-01", "2020-08-01"]
+        velocity = "psp_spc_vp_fit_RTN"
+        density = "psp_spc_np_fit"
+        flag = "psp_spc_general_flag"
+        loaded = pyspedas.projects.psp.spc(
+            trange=trange,
+            datatype="l3i",
+            level="l3",
+            get_support_data=True,
+            varnames=["vp_fit_RTN", "np_fit", "general_flag"],
+        )
+        for name in (velocity, density, flag):
+            self.assertIn(name, loaded)
+
+        quality = get_data(flag)
+        start, end = time_float(trange)
+        self.assertLess(quality.times[0], start + 86400)
+        self.assertGreater(quality.times[-1], end - 86400)
+        bad = quality.y >= 1
+        self.assertTrue(bad.any() and not bad.all())
+        width = int(np.ceil(60 / pyspedas.tres(velocity)))
+
+        for name, output in ((velocity, "psp_V_RTN_1min"), (density, "psp_np_1min")):
+            with self.subTest(variable=name):
+                source = get_data(name)
+                np.testing.assert_array_equal(source.times, quality.times)
+                values = source.y.copy()
+                values[bad] = np.nan
+                masked = name + "_nan"
+                store_data(
+                    masked,
+                    data={"x": source.times, "y": values},
+                    attr_dict=get_data(name, metadata=True),
+                )
+                avg_data(masked, width=width, median=True, newname=output)
+                averaged = get_data(output)
+                reference = name + "_res60"
+                avg_data(masked, res=60, newname=reference)
+                # A fixed sample count need not span a fixed duration. Each
+                # average must stay within the window that contributed to it.
+                count = len(source.times) // width
+                windows = source.times[:count * width].reshape(count, width)
+                self.assertEqual(len(averaged.times), count)
+                # Reconstruct the former uniform timestamps for comparison only.
+                legacy = name + "_uniform_time"
+                spacing = (source.times[-1] - source.times[0]) / count
+                legacy_times = source.times[0] + (np.arange(count) + 0.5) * spacing
+                samples = values[:count * width].reshape(count, width, *values.shape[1:])
+                legacy_values = np.nanmean(samples, axis=1)
+                store_data(legacy, data={"x": legacy_times, "y": legacy_values})
+                self._plot_psp_averages(
+                    masked, legacy, reference, output, width, trange, name == velocity
+                )
+                assert_allclose(averaged.times, np.nanmedian(windows, axis=1), rtol=0, atol=1e-6)
+                assert_allclose(averaged.y, np.nanmedian(samples, axis=1), equal_nan=True)
+
+                flagged = bad[:count * width].reshape(count, width).all(axis=1)
+                self.assertTrue(flagged.any())
+                self.assertTrue(np.isnan(averaged.y[flagged]).all())
+                self.assertTrue(np.isfinite(averaged.y).any())
+
+    def _plot_psp_averages(self, masked, legacy, reference, output, width, trange, velocity):
+        """Save aligned panels before the timestamp assertion can fail."""
+        import matplotlib.dates as mdates
+        import matplotlib.pyplot as plt
+
+        quantity = "Proton velocity (RTN)" if velocity else "Proton density"
+        units = "km/s" if velocity else "cm⁻³"
+        filename = "psp_velocity.png" if velocity else "psp_density.png"
+        panels = [
+            (masked, "Quality-filtered samples"),
+            (legacy, f"Previous behavior  ·  width={width} with mean values and uniform timestamps"),
+            (reference, "Time average  ·  res=60 s"),
+            (output, f"Corrected  ·  width={width} with median timestamps and values"),
+        ]
+        fig, axes = plt.subplots(len(panels), 1, figsize=(13, 10), sharex=True, sharey=True,
+                                 layout="constrained")
+        fig.suptitle(f"Parker Solar Probe   /   {quantity}   /   2020", fontsize=16)
+        for ax, (name, label) in zip(axes, panels):
+            data = get_data(name)
+            dates = mdates.date2num(data.times.astype("datetime64[s]"))
+            # Mark individual samples so lines never bridge missing records.
+            if velocity:
+                for component, values, color in zip(
+                    "RTN", data.y.T, ("#12639b", "#bb4800", "#00836b")
+                ):
+                    ax.plot(dates, values, ".", ms=1, color=color, label=component)
+            else:
+                ax.plot(dates, data.y, ".", ms=1, color="#12639b")
+                ax.set_yscale("log")
+            ax.set_title(label, loc="left", fontsize=11)
+            ax.set_ylabel(units)
+            ax.grid(alpha=0.22)
+            ax.set_axisbelow(True)
+        if velocity:
+            axes[0].legend(ncol=3, markerscale=8, loc="upper right")
+        axes[-1].set_xlim(mdates.date2num(np.array(trange, dtype="datetime64[D]")))
+        axes[-1].xaxis.set_major_locator(mdates.DayLocator(bymonthday=[1, 15]))
+        axes[-1].xaxis.set_major_formatter(mdates.DateFormatter("%b %d"))
+        axes[-1].set_xlabel("Date (UTC)")
+        path = os.path.join(save_dir, filename)
+        fig.savefig(path, dpi=150)
+        logging.info("Saved PSP comparison to %s", path)
+        if global_display:
+            plt.show()
+        plt.close(fig)
+
     def test_avg_data_idl(self):
         # Compare data with IDL avg_data
         # Requires file: avg_data_validate.tplot from
