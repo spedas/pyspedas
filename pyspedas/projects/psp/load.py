@@ -1,9 +1,22 @@
+import re
+
 from pyspedas.utilities.dailynames import dailynames
 from pyspedas.utilities.download import download
 from pyspedas.tplot_tools import time_clip as tclip
 from pyspedas.tplot_tools import cdf_to_tplot
 from .rfs import rfs_variables_to_load
 from .config import CONFIG
+
+
+def span_file_stem(datatype, level):
+    """
+    Return the SPAN-e/SPAN-i file name on SPDF, up to the date, for a datatype.
+
+    File names always carry the level after the "sf" part, but only some datatypes
+    do: files for both 'spi_sf00_l3_mom' and 'spi_sf00_mom_inst' start with
+    'psp_swp_spi_sf00_l3_mom'.
+    """
+    return 'psp_swp_' + re.sub(r'^(sp[abei]_sf[0-9a-z]+)_(?:l\d_)?', rf'\1_{level}_', datatype)
 
 
 def load(trange=['2018-11-5', '2018-11-6'],
@@ -279,11 +292,11 @@ def load(trange=['2018-11-5', '2018-11-6'],
         pathformat = 'sweap/spc/' + level + '/' + datatype + '/%Y/psp_swp_spc_' + datatype + '_%Y%m%d_' + cdf_version + '.cdf'
     elif instrument == 'spe':
         prefix = user_prefix + 'psp_spe_'
-        pathformat = 'sweap/spe/' + level + '/' + datatype + '/%Y/psp_swp_sp?_*_%Y%m%d_' + cdf_version + '.cdf'
+        pathformat = 'sweap/spe/' + level + '/' + datatype + '/%Y/' + span_file_stem(datatype, level) + '_%Y%m%d_' + cdf_version + '.cdf'
     elif instrument == 'spi':
         if username is None:
             prefix = user_prefix + 'psp_spi_'
-            pathformat = 'sweap/spi/' + level + '/' + datatype + '/%Y/psp_swp_spi_*_%Y%m%d_' + cdf_version + '.cdf'
+            pathformat = 'sweap/spi/' + level + '/' + datatype + '/%Y/' + span_file_stem(datatype, level) + '_%Y%m%d_' + cdf_version + '.cdf'
         else:
             # unpublished data
             prefix = user_prefix + 'psp_spi_'
