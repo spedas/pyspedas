@@ -232,6 +232,10 @@ def check_downloaded_file(filename):
     return result
 
 
+class _RemoteFileMissing(Exception):
+    """The primary server reported HTTP 404 or 410 during a cloud fallback request."""
+
+
 def download_file(
     url=None,
     filename=None,
@@ -245,6 +249,8 @@ def download_file(
     text_only=None,
     force_download=False,
     return_text=False,
+    *,
+    _raise_on_missing=False,
 ):
     """
     Download a file and return its local path; this function is primarily meant to be called by the download function.
@@ -423,6 +429,11 @@ def download_file(
     if headers.get("If-Modified-Since") is not None:
         del headers["If-Modified-Since"]
 
+    # Only an explicit absence permits retrying a primary request on the cloud.
+    if _raise_on_missing and fsrc.status_code in (404, 410):
+        fsrc.close()
+        raise _RemoteFileMissing(url)
+
     needs_to_download_file = False
     if fsrc.status_code == 304 and not force_download:
         # the file hasn't changed
@@ -551,6 +562,7 @@ def download_file(
             session=session_original,
             basic_auth=basic_auth,
             nbr_tries=nbr_tries,
+            _raise_on_missing=_raise_on_missing,
             text_only=text_only,
         )
 
@@ -573,6 +585,14 @@ def download_file(
     return filename
 
 
+def _user_agent():
+    try:
+        release_version = version("pyspedas")
+    except PackageNotFoundError:
+        release_version = "bleeding edge"
+    return "pySPEDAS " + release_version
+
+
 def download(
     remote_path="",
     remote_file: str | list[str] = "",
@@ -592,6 +612,9 @@ def download(
     force_download=False,
     return_text=False,
     versioned_regex=None,
+    *,
+    cloud_download=0,
+    cloud_source=None,
 ):
     """
     Download one or more remote files and return their local paths.
@@ -646,6 +669,21 @@ def download(
         If True, return the response body as a string without creating a local file.
         This option supports a single direct URL and does not perform wildcard
         expansion. Defaults to False.
+    cloud_download : {0, 1, 2}, optional
+        As in IDL SPEDAS spd_download, 0 (default) uses the original source,
+        1 checks the HTTP server first and tries the cloud for each missing
+        file or pattern, and 2 uses only the cloud. Authentication and server
+        errors do not trigger fallback. no_download still uses only the cache.
+        force_download controls refresh independently of source selection.
+    cloud_source : dict, optional
+        Public bucket settings for modes 1 and 2, for example
+        {"type": "aws", "url": "https://archive.data.noaa.gov/satellite-spaceweather/",
+        "dir": "GOES-R/GOES-19/MAG/"}. Use relative remote_file paths, such as
+        "magn-l2-avg1m/2026/12/dn_*_g19_d20261218_v*.nc". The same paths are
+        used under local_path for either source. The primary session, credentials
+        and custom headers are never passed to the bucket. In cloud modes
+        local_file can rename a single result. Wildcards and regular expressions
+        apply to the filename only.
 
     Cloud Awareness
     ---------------
@@ -673,6 +711,34 @@ def download(
     from pyspedas.config import CONFIG
     s3_use_anon = CONFIG["s3"]["use_anon_access"]
 
+    if not isinstance(cloud_download, int) or cloud_download not in (0, 1, 2):
+        raise ValueError("cloud_download must be 0, 1 or 2")
+    if cloud_download:
+        from .download_cloud import _download_cloud
+
+        return _download_cloud(
+            cloud_download,
+            cloud_source,
+            remote_path,
+            remote_file,
+            local_path,
+            local_file,
+            no_download=no_download,
+            last_version=last_version,
+            versioned_regex=versioned_regex,
+            regex=regex,
+            no_wildcards=no_wildcards,
+            verify=verify,
+            text_only=text_only,
+            force_download=force_download,
+            return_text=return_text,
+            session=session,
+            headers=headers,
+            username=username,
+            password=password,
+            basic_auth=basic_auth,
+        )
+
     local_file_in = local_file
 
     if isinstance(remote_path, list):
@@ -697,11 +763,7 @@ def download(
         session.auth = requests.auth.HTTPDigestAuth(username, password)
 
     if headers.get("User-Agent") is None:
-        try:
-            release_version = version("pyspedas")
-        except PackageNotFoundError:
-            release_version = "bleeding edge"
-        headers["User-Agent"] = "pySPEDAS " + release_version
+        headers["User-Agent"] = _user_agent()
 
     out = []
     index_table = {}

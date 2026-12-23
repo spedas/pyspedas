@@ -2,6 +2,7 @@
 related_files:
   - AGENTS.md
   - pyspedas/utilities/download.py
+  - pyspedas/utilities/download_cloud.py
   - pyspedas/utilities/last_version_per_identity.py
   - pyspedas/utilities/tests/test_last_version_per_identity.py
   - pyspedas/utilities/tests/test_utilities_download.py
@@ -97,6 +98,14 @@ maintenance scripts. Most public names are re-exported from `pyspedas/__init__.p
 5. fsspec URIs (for example `s3://`) are streamed in place instead of downloaded, unless
    `force_download=True` or a local copy is current;
    `CONFIG['s3']['use_anon_access']` (`pyspedas/config.py`) controls anonymous S3 access.
+
+The optional `cloud_download` keyword defaults to 0, leaving this workflow
+unchanged. In modes 1 and 2, `download_cloud.py` uses a public HTTP(S) bucket
+(`cloud_source` with type, url and dir) and relative file paths. It caches
+paginated AWS S3 listings per directory and call. Mode 1 tries the primary
+HTTP server first, with cloud fallback for absent matches or HTTP 404/410.
+Mode 2 uses only the bucket. Both use `download_file()` for transfers, a
+separate session for cloud requests and the existing offline cache search.
 
 ## Things to know
 

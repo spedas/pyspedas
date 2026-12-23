@@ -9,6 +9,7 @@ related_files:
   - pyspedas/projects/goes/load_orbit.py
   - pyspedas/projects/goes/README.md
   - pyspedas/projects/goes/tests/test_goes.py
+  - pyspedas/utilities/download.py
   - pyspedas/utilities/pyspedas_functools.py
   - pyspedas/tplot_tools/importers/netcdf_to_tplot.py
   - pyspedas/tplot_tools/MPLPlotter/annotate.py
@@ -61,11 +62,15 @@ probe when `goes_r=True`, to `loadr()`; it loads the rest itself:
   `.../goes-space-environment-monitor/access/`). Averaged data are monthly files
   under `avg/%Y/%m/goes<N>/netcdf/`; full-resolution data are daily files under
   `full/`. The time variable is `time_tag`.
-- `loadr()`: daily files from NGDC
-  (`https://data.ngdc.noaa.gov/platforms/solar-space-observing-satellites/goes/goes<N>/l2/data/`)
-  or, for reprocessed GOES 8-15, from NCEI `.../access/science/`. The base URLs
-  come from `CONFIG['remote_goes_r']` and `CONFIG['remote_goes_r_reprocessed']`
-  in `config.py`, respectively. Reprocessed data exist only
+- `loadr()`: `_download_goes_r()` selects the source for both L1b and L2.
+  For GOES 16-19 MAG, MPSH and SGPS, the NOAA default uses public S3
+  (`CONFIG['cloud_url']` and `CONFIG['cloud_dir']`), under MAG or SEISS.
+  `cloud_download` on a call overrides the configuration. Mode 0 uses the
+  original server, 1 tries S3 for missing requests and 2 uses only S3. A
+  custom `remote_goes_r` defaults to mode 0. Both sources keep the same
+  cache paths. XRS and EUVS use `CONFIG['remote_goes_r']` (NGDC).
+- Reprocessed GOES 8-15 uses `CONFIG['remote_goes_r_reprocessed']`
+  (NCEI `.../access/science/`). Reprocessed data exist only
   for `mag` (hires) and `xrs`; `euvs`, `mpsh` and `sgps` are skipped with a
   warning, and GOES 1-15 instrument names have no branch in `loadr()`.
 
@@ -88,7 +93,7 @@ For L2, each probe and instrument goes through `dailynames()`, `download()` and
   `load()` has no `varformat`, `varnames` or `notplot`; `load_orbit()` has them. `time_clip` defaults to True in both.
 - `load_orbit()` uses the hard-coded SPDF URL `https://spdf.gsfc.nasa.gov/pub/data/goes/`
   (yearly `goes<N>_ephemeris_ssc_%Y0101_v??.cdf` files).
-- All three servers share one local folder, each mirroring its server paths:
+- The archives share one local folder, retaining the original directory layout:
   `GOES_DATA_DIR`, else `SPEDAS_DATA_DIR/goes`, else `goes_data/` (`config.py`).
   Setting `GOES_NO_DOWNLOAD` to true turns downloads off.
 

@@ -1,6 +1,9 @@
 import logging
 import os
 import unittest
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest.mock import patch
 
 import numpy as np
 
@@ -14,6 +17,95 @@ global_display = False
 outputdir = os.path.join(CONFIG["local_data_dir"], "idltestfiles")
 if os.path.exists(outputdir) is False:
     os.makedirs(outputdir)
+
+
+@patch.dict(
+    CONFIG,
+    remote_goes_r="https://data.ngdc.noaa.gov/platforms/solar-space-observing-satellites/goes/",
+    cloud_download=None,
+    cloud_type="aws",
+    cloud_url="https://archive.data.noaa.gov/satellite-spaceweather/",
+    cloud_dir="GOES-R/",
+    no_download=False,
+)
+class CloudDownloadTests(unittest.TestCase):
+    def setUp(self):
+        self.options = {"trange": ["2026-12-01", "2026-12-02"], "downloadonly": True, "time_clip": False}
+
+    @patch("pyspedas.projects.goes.load.download", return_value=[])
+    def test_goes_r_product_paths(self, download):
+        # Product directories and archive groups from IDL goesr_load_data.
+        products = [
+            (19, "mag", "l2", "MAG", "magn-l2-avg1m"),
+            (18, "mpsh", "l2", "SEISS", "mpsh-l2-avg1m_science"),
+            (17, "sgps", "l2", "SEISS", "sgps-l2-avg1m"),
+            (16, "mag", "l1", "MAG", "mag-l1b-flat"),
+            (17, "mpsh", "l1", "SEISS", "seis-l1b-mpsh_science"),
+            (18, "sgps", "l1", "SEISS", "seis-l1b-sgps"),
+        ]
+        for probe, instrument, level, group, product in products:
+            with self.subTest(probe=probe, instrument=instrument, level=level):
+                download.reset_mock()
+                pyspedas.projects.goes.load(probe=probe, instrument=instrument, level=level, **self.options)
+                download.assert_called_once()
+                args = download.call_args.kwargs
+                self.assertEqual(args["cloud_download"], 2)
+                self.assertTrue(args["last_version"])
+                source = args["cloud_source"]
+                self.assertEqual(source["type"], "aws")
+                self.assertEqual(source["url"].rstrip("/"), "https://archive.data.noaa.gov/satellite-spaceweather")
+                (name,) = args["remote_file"]
+                key = source["dir"].rstrip("/") + "/" + name
+                self.assertTrue(key.startswith(f"GOES-R/GOES-{probe}/{group}/{product}/2026/12/"), key)
+                self.assertIn(f"_g{probe}_d20261201_v", key)
+                layout = "l1b" if level == "l1" else "l2/data"
+                cache = Path(CONFIG["local_data_dir"]) / f"goes{probe}" / layout / product / "2026/12"
+                self.assertEqual((Path(args["local_path"]) / name).parent, cache)
+
+    @patch("pyspedas.projects.goes.load.download", return_value=[])
+    def test_mixed_probes_and_instruments(self, download):
+        pyspedas.projects.goes.mag(probe=[13, 19], goes_r=True, cloud_download=1, **self.options)
+        reprocessed, goes_r = download.call_args_list
+        self.assertFalse(reprocessed.kwargs.get("cloud_download"))
+        self.assertEqual(goes_r.kwargs["cloud_download"], 1)
+        for level in ("l1", "l2"):
+            download.reset_mock()
+            pyspedas.projects.goes.load(
+                probe=19,
+                instrument=["mag", "xrs", "euvs"],
+                level=level,
+                cloud_download=2,
+                **self.options,
+            )
+            mag, xrs, euvs = download.call_args_list
+            self.assertEqual(mag.kwargs["cloud_download"], 2)
+            self.assertFalse(xrs.kwargs.get("cloud_download"))
+            self.assertFalse(euvs.kwargs.get("cloud_download"))
+
+    @patch("pyspedas.projects.goes.load.download", return_value=[])
+    def test_mirror_and_overrides(self, download):
+        CONFIG["remote_goes_r"] = "https://mirror.example/"
+        for preference, override, expected in [(None, None, 0), (1, None, 1), (1, 0, 0)]:
+            with self.subTest(preference=preference, override=override):
+                CONFIG["cloud_download"] = preference
+                pyspedas.projects.goes.mag(probe=19, cloud_download=override, **self.options)
+                args = download.call_args.kwargs
+                self.assertEqual(args.get("cloud_download", 0), expected)
+                self.assertTrue(args["remote_path"].startswith(CONFIG["remote_goes_r"]))
+
+    @patch("requests.Session.send", side_effect=AssertionError("Unexpected network request"))
+    def test_existing_cache_offline(self, send):
+        with TemporaryDirectory() as directory:
+            CONFIG["local_data_dir"] = directory
+            # Same filename returned by IDL spd_download (SVN r35100) with /last_version.
+            cached = Path(directory) / "goes19/l2/data/magn-l2-avg1m/2026/12/dn_magn-l2-avg1m_g19_d20261201_v2-0-4.nc"
+            cached.parent.mkdir(parents=True)
+            cached.touch()
+            for no_update in (True, False):
+                CONFIG["no_download"] = not no_update
+                files = pyspedas.projects.goes.mag(probe=19, cloud_download=2, no_update=no_update, **self.options)
+                self.assertEqual([Path(path) for path in files], [cached])
+            send.assert_not_called()
 
 
 class LoadTestCases(unittest.TestCase):
@@ -462,6 +554,14 @@ class LoadTestCases(unittest.TestCase):
         )
         self.assertTrue("g16_euvs_irr_256" in euvs_vars_16)
         self.assertTrue(data_exists("g16_euvs_irr_256"))
+
+    def test_load_mag_data_19_cloud(self):
+        """GOES-19 one-minute MAG after the move to NOAA's public bucket."""
+        del_data()
+        names = pyspedas.projects.goes.mag(probe=19, trange=["2026-12-01", "2026-12-02"])
+        self.assertIn("g19_mag_b_gsm", names)
+        self.assertIn("g19_mag_orbit_llr_geo", names)
+        self.assertEqual(get_data("g19_mag_b_gsm").y.shape, (1440, 3))
 
     def test_load_mag_data_16(self):
         del_data()
