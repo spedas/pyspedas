@@ -46,7 +46,7 @@ def deriv_data(names, newname=None, suffix=None, overwrite=None, edge_order=1):
     if suffix is None:
         suffix = '-der'
 
-    if overwrite is not None:
+    if overwrite:
         n_names = old_names
     elif newname is None:
         n_names = [s + suffix for s in old_names]
