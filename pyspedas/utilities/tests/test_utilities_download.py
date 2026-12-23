@@ -4,6 +4,8 @@ import threading
 import unittest
 from unittest.mock import MagicMock, Mock, patch
 from http.server import BaseHTTPRequestHandler, HTTPServer
+from pathlib import Path
+from urllib.parse import parse_qs, urlsplit
 import requests
 
 import pyspedas
@@ -399,6 +401,185 @@ class DownloadTestCases(unittest.TestCase):
         )
         self.assertTrue(len(dfile) == 1)
 
+
+
+class CloudDownloadTests(unittest.TestCase):
+    """Exercise both HTTP sources without contacting a real server."""
+
+    root = "https://archive.example/bucket/"
+    primary = "https://primary.example/data/"
+
+    def setUp(self):
+        cache = tempfile.TemporaryDirectory()
+        self.addCleanup(cache.cleanup)
+        self.cache = Path(cache.name)
+        self.options = {
+            "remote_path": self.primary,
+            "local_path": cache.name,
+            "cloud_download": 2,
+            "cloud_source": {"type": "aws", "url": self.root, "dir": "product/"},
+        }
+        send = patch("requests.Session.send")
+        self.send = send.start()
+        self.addCleanup(send.stop)
+
+    @staticmethod
+    def response(body="", status=200):
+        response = requests.Response()
+        response.status_code = status
+        response._content = body.encode()
+        response._content_consumed = True
+        return response
+
+    def page(self, *keys, token=None):
+        contents = "".join(f"<Contents><Key>{key}</Key></Contents>" for key in keys)
+        pagination = "<IsTruncated>false</IsTruncated>"
+        if token:
+            pagination = f"<IsTruncated>true</IsTruncated><NextContinuationToken>{token}</NextContinuationToken>"
+        return self.response(
+            f'<ListBucketResult xmlns="http://s3.amazonaws.com/doc/2006-03-01/">{contents}{pagination}</ListBucketResult>'
+        )
+
+    def test_cloud_pagination_and_shared_index(self):
+        self.send.side_effect = [
+            self.page("product/12/a_v1.txt", "other/12/a_v9.txt", "product/12/nested/a_v8.txt", token="x+/="),
+            self.page("product/12/a_v2.txt", "product/12/b_v1.txt"),
+            self.response("first"),
+            self.response("second"),
+        ]
+        paths = download(remote_file=["12/b_v?.txt", "12/a_v?.txt"], last_version=True, **self.options)
+        self.assertEqual(paths, [str(self.cache / "12/b_v1.txt"), str(self.cache / "12/a_v2.txt")])
+        self.assertEqual([Path(path).read_text() for path in paths], ["first", "second"])
+        first, second, b, a = [call.args[0].url for call in self.send.call_args_list]
+        self.assertTrue(first.startswith(self.root + "?"))
+        self.assertEqual(parse_qs(urlsplit(first).query), {"list-type": ["2"], "delimiter": ["/"], "prefix": ["product/12/"]})
+        self.assertEqual(parse_qs(urlsplit(second).query)["continuation-token"], ["x+/="])
+        self.assertEqual([b, a], [self.root + "product/12/b_v1.txt", self.root + "product/12/a_v2.txt"])
+
+    def test_fallback_per_request_and_stale_index(self):
+        self.options["cloud_download"] = 1
+        self.send.side_effect = [
+            self.response('<a href="a_v1.txt">a</a><a href="c_v1.txt">c</a>'),
+            self.response("primary"),
+            self.page("product/a_v9.txt", "product/b_v2.txt", "product/c_v3.txt"),
+            self.response("cloud"),
+            self.response(status=410),
+            self.response("replacement"),
+        ]
+        paths = download(remote_file=["a_v?.txt", "b_v?.txt", "c_v?.txt"], last_version=True, **self.options)
+        self.assertEqual([Path(path).name for path in paths], ["a_v1.txt", "b_v2.txt", "c_v3.txt"])
+        self.assertEqual([Path(path).read_text() for path in paths], ["primary", "cloud", "replacement"])
+        self.assertEqual(self.send.call_count, 6)
+
+    def test_direct_fallback_keeps_primary_credentials_private(self):
+        self.options["cloud_download"] = 1
+        self.send.side_effect = [self.response(status=404), self.response("cloud")]
+        with requests.Session() as session:
+            session.cookies.set("secret", "test")
+            result = download(
+                remote_file="a b+.txt",
+                session=session,
+                username="private",
+                password="test",
+                basic_auth=True,
+                headers={"X-Private": "test"},
+                return_text=True,
+                **self.options,
+            )
+        self.assertEqual(result, "cloud")
+        first, second = [call.args[0] for call in self.send.call_args_list]
+        for header in ("Authorization", "X-Private", "Cookie"):
+            self.assertIn(header, first.headers)
+            self.assertNotIn(header, second.headers)
+        self.assertEqual(second.url, self.root + "product/a%20b%2B.txt")
+        self.assertEqual(list(self.cache.iterdir()), [])
+
+    def test_missing_primary_directory(self):
+        self.options["cloud_download"] = 1
+        self.send.side_effect = [self.response(status=404), self.page("product/a.txt"), self.response("a")]
+        result = download(remote_file="*.txt", **self.options)
+        self.assertEqual(result, [str(self.cache / "a.txt")])
+        self.assertEqual(self.send.call_args_list[0].args[0].url, self.primary)
+        self.assertEqual(self.send.call_args_list[-1].args[0].url, self.root + "product/a.txt")
+
+    def test_primary_errors_do_not_switch_sources(self):
+        self.options["cloud_download"] = 1
+        for remote_file in ("a.txt", "*.txt"):
+            for failure in (self.response(status=403), self.response(status=500), requests.Timeout()):
+                with self.subTest(remote_file=remote_file, failure=failure):
+                    self.send.reset_mock()
+                    self.send.side_effect = [failure]
+                    self.assertEqual(download(remote_file=remote_file, **self.options), [])
+                    self.send.assert_called_once()
+
+    def test_malformed_listing_uses_cache_without_partial_results(self):
+        cached = self.cache / "a_v1.txt"
+        cached.touch()
+        for body in ("<html/>", "<bad", "<ListBucketResult><IsTruncated>true</IsTruncated></ListBucketResult>"):
+            self.send.side_effect = [self.page("product/a_v2.txt", token="next"), self.response(body)]
+            paths = download(remote_file=["a_v?.txt", "b_v?.txt"], last_version=True, **self.options)
+            self.assertEqual(paths, [str(cached)])
+
+    def test_cloud_version_grouping_and_refresh(self):
+        cached = self.cache / "a_v2.txt"
+        cached.touch()
+        for force in (False, True):
+            self.send.side_effect = [
+                self.page("product/a_v1.txt", "product/a_v2.txt", "product/b_v1.txt"),
+                self.response("new") if force else self.response(status=304),
+                self.response("b"),
+            ]
+            paths = download(
+                remote_file=r"[ab]_v\d\.txt",
+                regex=True,
+                last_version=True,
+                versioned_regex=r"(?P<identity>[ab])_v\d\.txt",
+                force_download=force,
+                **self.options,
+            )
+            self.assertEqual([Path(path).name for path in paths], ["a_v2.txt", "b_v1.txt"])
+            self.assertEqual("If-Modified-Since" in self.send.call_args_list[-2].args[0].headers, not force)
+            self.assertEqual(cached.read_text(), "new" if force else "")
+
+    def test_failed_transfer_preserves_last_cached_version(self):
+        cached = self.cache / "a_v1.txt"
+        cached.write_text("original")
+        self.send.side_effect = [self.page("product/a_v2.txt"), requests.Timeout()]
+        result = download(remote_file="a_v?.txt", last_version=True, **self.options)
+        self.assertEqual(result, [str(cached)])
+        self.assertEqual(cached.read_text(), "original")
+
+    def test_cloud_only_direct_name_and_offline(self):
+        self.send.side_effect = [self.response("data")]
+        self.options["remote_path"] = None
+        result = download(remote_file="folder/a.txt", local_file="renamed.txt", **self.options)
+        self.assertEqual(result, [str(self.cache / "renamed.txt")])
+        self.assertEqual(self.send.call_args.args[0].url, self.root + "product/folder/a.txt")
+        self.options["cloud_source"] = None
+        offline = download(remote_file="folder/a.txt", local_file="renamed.txt", no_download=True, **self.options)
+        self.assertEqual(offline, result)
+        self.send.assert_called_once()
+
+    def test_configuration_and_relative_paths(self):
+        for bad in ("https://example.org/file", "/file", "../file", "dir/../file", "dir\\file"):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                download(remote_file=bad, **self.options)
+        with self.assertRaises(ValueError):
+            download(remote_file=r"..\file", no_wildcards=True, regex=True, **self.options)
+        with self.assertRaises(ValueError):
+            download(remote_file=["a", "b"], local_file="one.txt", **self.options)
+        with self.assertRaises(ValueError):
+            download(remote_file="file", cloud_download=3)
+        with self.assertRaises(ValueError):
+            download(remote_file="file", cloud_download=2, cloud_source={"type": "unknown", "url": self.root, "dir": ""})
+        self.send.assert_not_called()
+
+    def test_cloud_disabled_by_default(self):
+        self.send.return_value = self.response("primary")
+        result = download(remote_path=self.primary, remote_file="a.txt", cloud_source={}, return_text=True)
+        self.assertEqual(result, "primary")
+        self.send.assert_called_once()
+        self.assertEqual(self.send.call_args.args[0].url, self.primary + "a.txt")
 
 
 class VersionedDownloadTests(unittest.TestCase):

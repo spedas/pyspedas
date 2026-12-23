@@ -21,8 +21,10 @@ and **`mag` for GOES-R-format magnetometer files**.
 Location for original netCDF files:
 https://www.ncei.noaa.gov/data/goes-space-environment-monitor/access/
 
-Location for the newer GOES-R files (modified netCDF format): 
-https://data.ngdc.noaa.gov/platforms/solar-space-observing-satellites/goes/
+For GOES-16 through 19, MAG, MPSH and SGPS use
+[NOAA's public S3 archive](https://archive.data.noaa.gov/satellite-spaceweather#GOES-R/).
+XRS and EUVS continue to use the
+[NGDC archive](https://data.ngdc.noaa.gov/platforms/solar-space-observing-satellites/goes/).
 
 Location for reprocessed netCDF files for GOES8-15, in GOES-R file format:
 https://www.ncei.noaa.gov/data/goes-space-environment-monitor/access/science/
@@ -58,6 +60,33 @@ names = goes.xrs(probe="13", trange=["2015-01-20", "2015-01-21"], goes_r=True, d
 names = goes.mag(probe="18", trange=["2023-01-01", "2023-01-02"], datatype="1min")
 tplot(["g18_mag_b_gsm", "g18_mag_b_total"])
 ```
+
+## GOES-R cloud downloads
+
+For GOES-16 through 19 MAG, MPSH and SGPS, both Level 1b and Level 2 use
+the latest matching file per day. No AWS account or additional packages are
+needed. Both archives use the same local files, so `no_update=True` works
+with previously downloaded data.
+
+```python
+from pyspedas.projects import goes
+
+files = goes.mag(probe=19, trange=["2026-12-01", "2026-12-02"], downloadonly=True)
+```
+
+Use `cloud_download` on a loader call to override the GOES configuration.
+It corresponds to `source.cloud_download` in IDL SPEDAS `goesr_load_data`.
+
+| Value | Source for these products |
+| --- | --- |
+| `None` (default) | Follow GOES `CONFIG["cloud_download"]`. Automatic selection uses 2 with NOAA's default URL and 0 with a custom `remote_goes_r` mirror. |
+| `0` | Use the original server. |
+| `1` | Try the original server first and check S3 for each missing file. |
+| `2` | Use only S3. |
+
+The GOES settings `cloud_type`, `cloud_url` and `cloud_dir` specify the
+provider (`aws`), public bucket URL and prefix (`GOES-R/`). The
+`force_download` flag controls whether to refresh a cached file.
 
 ## Levels and resolution
 

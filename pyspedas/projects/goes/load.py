@@ -1,4 +1,5 @@
 import logging
+import os
 
 from pyspedas import (
     dailynames,
@@ -8,9 +9,47 @@ from pyspedas import (
     wildcard_expand,
 )
 from pyspedas import time_clip as tclip
-from pyspedas.projects.goes.config import CONFIG
+from pyspedas.projects.goes.config import CONFIG, DEFAULT_GOES_R
 
 logger = logging.getLogger(__name__)
+
+
+def _download_goes_r(probe, instrument, level, filenames, no_update, force_download, cloud_download):
+    """Map the GOES-R archive layout to the existing cache for both L1b and L2."""
+    local = CONFIG["local_data_dir"]
+    remote = CONFIG["remote_goes_r_reprocessed"] if int(probe) <= 15 else CONFIG["remote_goes_r"]
+    options = {}
+    last_version = level == "l1"
+    if 16 <= int(probe) <= 19 and instrument in ("mag", "mpsh", "sgps"):
+        if cloud_download is None:
+            cloud_download = CONFIG["cloud_download"]
+        if cloud_download is None:
+            cloud_download = 2 if remote.rstrip("/") == DEFAULT_GOES_R.rstrip("/") else 0
+        if cloud_download:
+            # The product directory, date and filename are identical in both archives.
+            base = f"goes{probe}/l1b/" if level == "l1" else f"goes{probe}/l2/data/"
+            filenames = [name.removeprefix(base) for name in filenames]
+            if cloud_download == 1:
+                remote = remote.rstrip("/") + "/" + base
+            local = os.path.join(local, base)
+            group = "MAG" if instrument == "mag" else "SEISS"
+            prefix = CONFIG["cloud_dir"].strip("/")
+            last_version = True
+            options["cloud_download"] = cloud_download
+            options["cloud_source"] = {
+                "type": CONFIG["cloud_type"],
+                "url": CONFIG["cloud_url"],
+                "dir": f"{prefix}/GOES-{probe}/{group}/".lstrip("/"),
+            }
+    return download(
+        remote_file=filenames,
+        remote_path=remote,
+        local_path=local,
+        no_download=no_update or CONFIG["no_download"],
+        force_download=force_download,
+        last_version=last_version,
+        **options,
+    )
 
 
 def loadr(
@@ -26,6 +65,7 @@ def loadr(
     force_download=False,
     level="l2",
     get_support_data=False,
+    cloud_download=None,
 ):
     """
     Loads GOES-R L1 or L2 data (GOES-16 and later) for specified instruments and data types.
@@ -47,7 +87,7 @@ def loadr(
     suffix : str, optional
         Suffix to add to the tplot variable names. Defaults to an empty string.
     downloadonly : bool, optional
-        If True, downloads the CDF files without loading them into tplot variables. Default is False.
+        If True, downloads the NetCDF files without loading them into tplot variables. Default is False.
     no_update : bool, optional
         If True, only loads data from the local cache. Default is False.
     time_clip : bool, optional
@@ -60,6 +100,12 @@ def loadr(
         Has no effect on L2 (probes 16+) or reprocessed data (probes 8-15) or original netCDF data (probe 15 or older).
     force_download : bool, optional
         If True, downloads the file even if a newer version exists locally. Default is False.
+    cloud_download : {0, 1, 2} or None, optional
+        For GOES-16 through 19 MAG, MPSH and SGPS (L1 and L2), use the original
+        server (0), try the cloud for missing files (1), or use only the cloud
+        (2). None follows GOES CONFIG, defaulting to 2 for NOAA and 0 for
+        custom mirrors. This corresponds to source.cloud_download in IDL
+        goesr_load_data. no_update still uses only local files.
 
     Returns
     -------
@@ -93,17 +139,20 @@ def loadr(
         from .goes_l1 import _load_l1
 
         return _load_l1(
-            trange, probe, instrument, prefix, suffix, downloadonly, no_update, time_clip, force_download, get_support_data
+            trange,
+            probe,
+            instrument,
+            prefix,
+            suffix,
+            downloadonly,
+            no_update,
+            time_clip,
+            force_download,
+            get_support_data,
+            cloud_download,
         )
 
     # From now on, we handle L2 data loading for GOES satellites.
-    # Remote path for GOES-R satellites (16 and later)
-    goes16_path_dir = CONFIG["remote_goes_r"]
-
-    # Reprocessed data for GOES 8-15 in GOES-R format
-    goes8_path_dir = CONFIG["remote_goes_r_reprocessed"]
-
-    time_var = "time"  # name of the time variable in the netcdf files
     out_files = []
     tvars = []
 
@@ -116,16 +165,11 @@ def loadr(
         instrument = [instrument]
 
     for prb in probe:
-        if int(prb) <= 15:
-            goes_path_dir = goes8_path_dir
-            remote_path = ""
-        else:
-            goes_path_dir = goes16_path_dir
-            remote_path = "goes" + str(prb) + "/l2/data/"
-
-        pathformat = []
+        remote_path = "" if int(prb) <= 15 else f"goes{prb}/l2/data/"
 
         for instr in instrument:
+            pathformat = []
+            time_var = "time"
             if instr == "euvs":
                 if int(prb) <= 15:
                     # GOES 8-15
@@ -237,13 +281,7 @@ def loadr(
                 remote_names.extend(dailynames(file_format=path, trange=trange) or [])
 
             # For each probe and instrument, download the files
-            files = download(
-                remote_file=remote_names,
-                remote_path=goes_path_dir,
-                local_path=CONFIG["local_data_dir"],
-                no_download=no_update or CONFIG["no_download"],
-                force_download=force_download,
-            )
+            files = _download_goes_r(prb, instr, level, remote_names, no_update, force_download, cloud_download)
 
             files = sorted(set(files or []))
             out_files.extend(files)
@@ -284,6 +322,7 @@ def load(
     goes_r=False,
     level="l2",
     get_support_data=False,
+    cloud_download=None,
 ):
     """
     Load GOES data (L2 by default; L1 for GOES-16 to 19).
@@ -297,7 +336,7 @@ def load(
         GOES spacecraft number(s), e.g., probe=15.
     instrument : str or list of str
         Name of the instrument. For GOES 8-15: 'fgm', 'eps', 'epead', 'maged', 'magpd', 'hepad', 'xrs'.
-        For GOES-R 16-18: 'euvs', 'xrs', 'mag', 'mpsh', 'sgps'.
+        For GOES-R 16-19: 'euvs', 'xrs', 'mag', 'mpsh', 'sgps'.
     datatype : str
         Data type; usually instrument resolution, depends on the instrument (default '1min').
         Valid for GOES 8-15: 'hi', 'low', 'full', 'avg', '1min', '5min'.
@@ -308,7 +347,7 @@ def load(
     suffix : str, optional
         Suffix to add to the tplot variable names. By default, no suffix is added.
     downloadonly : bool, optional
-        If True, downloads the CDF files without loading them into tplot variables. Default is False.
+        If True, downloads the NetCDF files without loading them into tplot variables. Default is False.
     no_update : bool, optional
         If True, only loads data from the local cache. Default is False.
     time_clip : bool, optional
@@ -321,6 +360,12 @@ def load(
         Has no effect on L2.
     force_download : bool, optional
         If True, downloads the file even if a newer version exists locally. Default is False.
+    cloud_download : {0, 1, 2} or None, optional
+        For GOES-16 through 19 MAG, MPSH and SGPS (L1 and L2), use the original
+        server (0), try the cloud for missing files (1), or use only the cloud
+        (2). None follows GOES CONFIG, defaulting to 2 for NOAA and 0 for
+        custom mirrors. This corresponds to source.cloud_download in IDL
+        goesr_load_data. no_update still uses only local files.
     goes_r : bool, optional
         If True, loads reprocessed data in GOES-R file format, for probes 8-15.
         Default is False, loads original data for probes 8-15.
@@ -337,7 +382,8 @@ def load(
     1. GOES 1-15, original netcdf format:
     https://www.ncei.noaa.gov/data/goes-space-environment-monitor/access/avg/
 
-    2. GOES-R 16-19, revised netcdf format:
+    2. GOES-R 16-19, revised netcdf format. MAG, MPSH and SGPS default to
+    https://archive.data.noaa.gov/satellite-spaceweather/ and XRS and EUVS use
     https://data.ngdc.noaa.gov/platforms/solar-space-observing-satellites/goes/
 
     3. GOES 8-15, reprocessed data, GOES-R (revised) netcdf format (hires mag, and xrs only):
@@ -372,6 +418,7 @@ def load(
             force_download=force_download,
             level=level,
             get_support_data=get_support_data,
+            cloud_download=cloud_download,
         )
 
     if isinstance(probe, tuple):
@@ -408,6 +455,7 @@ def load(
             no_update=no_update,
             time_clip=time_clip,
             force_download=force_download,
+            cloud_download=cloud_download,
         )
         if downloadonly:
             out_files_r = tvars_r

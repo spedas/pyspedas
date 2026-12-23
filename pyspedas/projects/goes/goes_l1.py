@@ -10,9 +10,8 @@ from pyspedas.tplot_tools import options, store_data, time_double
 from pyspedas.tplot_tools import time_clip as tclip
 from pyspedas.tplot_tools.importers.netcdf_to_tplot import _read_netcdf_variable
 from pyspedas.utilities.dailynames import dailynames
-from pyspedas.utilities.download import download
 
-from .config import CONFIG
+from .load import _download_goes_r
 
 # Explicit mappings from the IDL GOES-R loader; equal lengths alone are ambiguous.
 _TIME_MAP = {
@@ -238,7 +237,19 @@ def _read_l1(files, instrument, prefix, suffix, get_support_data):
     return names, list(records)
 
 
-def _load_l1(trange, probe, instrument, prefix, suffix, downloadonly, no_update, time_clip, force_download, get_support_data):
+def _load_l1(
+    trange,
+    probe,
+    instrument,
+    prefix,
+    suffix,
+    downloadonly,
+    no_update,
+    time_clip,
+    force_download,
+    get_support_data,
+    cloud_download=None,
+):
     probes = list(probe) if isinstance(probe, (list, tuple)) else [probe]
     instruments = list(instrument) if isinstance(instrument, (list, tuple)) else [instrument]
     # Validate the whole request before downloading or creating variables.
@@ -253,17 +264,7 @@ def _load_l1(trange, probe, instrument, prefix, suffix, downloadonly, no_update,
             directory, product = _PRODUCTS[instr]
             path = f"goes{prb}/l1b/{directory}/%Y/%m/{product}_g{prb}_d%Y%m%d_v?-?-?.nc"
             filenames = dailynames(file_format=path, trange=trange) or []
-            files = (
-                download(
-                    remote_file=filenames,
-                    remote_path=CONFIG["remote_goes_r"],
-                    local_path=CONFIG["local_data_dir"],
-                    no_download=no_update or CONFIG["no_download"],
-                    force_download=force_download,
-                    last_version=True,
-                )
-                or []
-            )
+            files = _download_goes_r(prb, instr, "l1", filenames, no_update, force_download, cloud_download) or []
             files = sorted(set(files))
             out_files.extend(files)
             if downloadonly or not files:
