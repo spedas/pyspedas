@@ -1,3 +1,4 @@
+import importlib
 import logging
 import os
 import unittest
@@ -10,6 +11,9 @@ import numpy as np
 import pyspedas
 from pyspedas.projects.goes.config import CONFIG
 from pyspedas.tplot_tools import data_exists, del_data, get_data
+
+# Import the module explicitly: the package exports load as a function.
+goes_load_module = importlib.import_module("pyspedas.projects.goes.load")
 
 logger = logging.getLogger(__name__)
 
@@ -32,7 +36,7 @@ class CloudDownloadTests(unittest.TestCase):
     def setUp(self):
         self.options = {"trange": ["2026-12-01", "2026-12-02"], "downloadonly": True, "time_clip": False}
 
-    @patch("pyspedas.projects.goes.load.download", return_value=[])
+    @patch.object(goes_load_module, "download", return_value=[])
     def test_goes_r_product_paths(self, download):
         # Product directories and archive groups from IDL goesr_load_data.
         products = [
@@ -62,7 +66,7 @@ class CloudDownloadTests(unittest.TestCase):
                 cache = Path(CONFIG["local_data_dir"]) / f"goes{probe}" / layout / product / "2026/12"
                 self.assertEqual((Path(args["local_path"]) / name).parent, cache)
 
-    @patch("pyspedas.projects.goes.load.download", return_value=[])
+    @patch.object(goes_load_module, "download", return_value=[])
     def test_mixed_probes_and_instruments(self, download):
         pyspedas.projects.goes.mag(probe=[13, 19], goes_r=True, cloud_download=1, **self.options)
         reprocessed, goes_r = download.call_args_list
@@ -82,7 +86,7 @@ class CloudDownloadTests(unittest.TestCase):
             self.assertFalse(xrs.kwargs.get("cloud_download"))
             self.assertFalse(euvs.kwargs.get("cloud_download"))
 
-    @patch("pyspedas.projects.goes.load.download", return_value=[])
+    @patch.object(goes_load_module, "download", return_value=[])
     def test_mirror_and_overrides(self, download):
         CONFIG["remote_goes_r"] = "https://mirror.example/"
         for preference, override, expected in [(None, None, 0), (1, None, 1), (1, 0, 0)]:
