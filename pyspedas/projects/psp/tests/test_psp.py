@@ -1,6 +1,9 @@
 import os
+import tempfile
 import unittest
+from unittest.mock import patch
 import numpy as np
+from pyspedas.projects.psp.config import CONFIG
 from pyspedas.tplot_tools import data_exists
 import pyspedas
 
@@ -218,6 +221,52 @@ class LoadTestCases(unittest.TestCase):
     def test_load_spi_data_prefix_suffix(self):
         spi_vars = pyspedas.projects.psp.spi(trange=['2018-11-5', '2018-11-6'], datatype='spi_sf0a_mom_inst', level='l3', prefix='pre_', suffix='_suf')
         self.assertTrue(data_exists('pre_psp_spi_DENS_suf'))
+
+    def _check_local_span_files(self, loader, level, filenames):
+        """
+        Put one file per datatype in a local data tree laid out like SPDF, then
+        check that no_update=True returns only the file for the requested datatype.
+        """
+        with tempfile.TemporaryDirectory() as data_dir:
+            paths = {}
+            for datatype, stem in filenames.items():
+                folder = os.path.join(data_dir, 'sweap', loader.__name__, level, datatype, '2024')
+                os.makedirs(folder)
+                paths[datatype] = os.path.join(folder, f'psp_swp_{stem}_20240330_v04.cdf')
+                open(paths[datatype], 'w').close()
+
+            with patch.dict(CONFIG, {'local_data_dir': data_dir}):
+                for datatype, path in paths.items():
+                    with self.subTest(datatype=datatype):
+                        files = loader(trange=['2024-03-30', '2024-03-31'], datatype=datatype,
+                                       level=level, no_update=True, downloadonly=True)
+                        self.assertEqual(files, [path])
+
+    def test_spi_no_update_selects_datatype(self):
+        # Issue 1609: requests for protons (sf00) returned the alpha (sf0a) file
+        self._check_local_span_files(pyspedas.projects.psp.spi, 'l3', {
+            'spi_sf00_l3_mom': 'spi_sf00_l3_mom',
+            'spi_sf0a_l3_mom': 'spi_sf0a_l3_mom',
+            'spi_sf00_mom_inst': 'spi_sf00_l3_mom_inst',
+            'spi_sf0a_mom_inst': 'spi_sf0a_l3_mom_inst',
+        })
+        self._check_local_span_files(pyspedas.projects.psp.spi, 'l2', {
+            'spi_sf00_8dx32ex8a': 'spi_sf00_l2_8dx32ex8a',
+            'spi_sf01_8dx32ex8a': 'spi_sf01_l2_8dx32ex8a',
+        })
+
+    def test_spe_no_update_selects_datatype(self):
+        self._check_local_span_files(pyspedas.projects.psp.spe, 'l3', {
+            'spa_sf0_pad': 'spa_sf0_l3_pad',
+            'spb_sf0_pad': 'spb_sf0_l3_pad',
+            'spe_sf0_pad': 'spe_sf0_l3_pad',
+        })
+        self._check_local_span_files(pyspedas.projects.psp.spe, 'l2', {
+            'spa_sf0_16ax8dx32e': 'spa_sf0_l2_16ax8dx32e',
+            'spb_sf0_16ax8dx32e': 'spb_sf0_l2_16ax8dx32e',
+            'spa_sf1_32e': 'spa_sf1_l2_32e',
+            'spb_sf1_32e': 'spb_sf1_l2_32e',
+        })
 
     def test_load_epihi_data(self):
         epihi_vars = pyspedas.projects.psp.epihi(trange=['2018-11-5', '2018-11-5/06:00'], datatype='let1_rates1h', level='l2')
