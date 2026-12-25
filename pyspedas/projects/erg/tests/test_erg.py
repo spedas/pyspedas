@@ -157,7 +157,7 @@ class LoadTestCases(unittest.TestCase):
 
     def test_load_lepe_3dflux_v5(self):
         del_data()
-        lepe_vars = pyspedas.projects.erg.lepe(datatype='3dflux')
+        lepe_vars = pyspedas.projects.erg.lepe(datatype='3dflux', version='v05_01')
         self.assertTrue('erg_lepe_l2_3dflux_FEDU' in lepe_vars)
         self.assertTrue(data_exists('erg_lepe_l2_3dflux_FEDU'))
         self.assertTrue('erg_lepe_l2_3dflux_Count_Rate' in lepe_vars)

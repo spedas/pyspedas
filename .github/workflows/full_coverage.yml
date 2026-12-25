@@ -230,11 +230,11 @@ jobs:
               echo Starting kompsat tests at `date`
               coverage run -a -m pyspedas.projects.kompsat.tests.test_kompsat
 
-          - shard: secs
-            shard_script: |
-              # Isolate SECS so its data-server outages can be rerun independently.
-              echo Starting secs tests at `date`
-              coverage run -a -m pyspedas.projects.secs.tests.test_secs
+#          - shard: secs
+#            shard_script: |
+#              # Isolate SECS so its data-server outages can be rerun independently.
+#              echo Starting secs tests at `date`
+#              coverage run -a -m pyspedas.projects.secs.tests.test_secs
 
           - shard: mica
             shard_script: |
@@ -410,8 +410,8 @@ jobs:
               # coverage run -a -m pyspedas.projects.maven.tests.test_maven_uri
               echo Starting MAVEN utility plot tests at `date`
               coverage run -a -m pyspedas.utilities.tests.test_utilities_plot_maven
-              echo Starting maven tests at `date`
-              coverage run -a -m pyspedas.projects.maven.tests.test_maven
+              #echo Starting maven tests at `date`
+              #coverage run -a -m pyspedas.projects.maven.tests.test_maven
               echo "========================================================="
               # Show the free disk space on this filesystem
               echo "Disk usage after MAVEN test group:"

@@ -67,7 +67,7 @@ class PGSTests(unittest.TestCase):
         self.assertTrue(data_exists('pre_mms1_dis_dist_brst_ptens_sdc_units'))
 
         tplot(['pre_mms1_dis_dist_brst_qflux','pre_mms1_dis_dist_brst_ptens',
-               'pre_mms1_dis_dist_brst_qflux_sdc_units','pre_mms1_dis_dist_brst_ptens_sdc_units'])
+               'pre_mms1_dis_dist_brst_qflux_sdc_units','pre_mms1_dis_dist_brst_ptens_sdc_units'],display=global_display, save_png='mms_fpi_mom_metadata.png')
 
         self.assertEqual(get_coords('pre_mms1_dis_dist_brst_qflux').lower(), 'dbcs')
         self.assertEqual(get_units('pre_mms1_dis_dist_brst_qflux'), 'eV/(cm^2-s)')
