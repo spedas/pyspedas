@@ -1,6 +1,6 @@
 import logging
 import numpy as np
-from pyspedas.tplot_tools import tnames, get_data, store_data, options
+from pyspedas.tplot_tools import tnames, get_data, store_data, options, time_double
 from pyspedas.tplot_tools import pwrspc
 
 
@@ -90,7 +90,7 @@ def tpwrspc(varname, newname=None, overwrite=False, noline=False, nohanning=Fals
     elif data.ndim == 2:
         if axis < 1:
             axis = 0
-        elif axis > data.shape[1]:
+        elif axis >= data.shape[1]:
             axis = data.shape[1] - 1
         logging.info(f'Operating along axis {axis}')
         y = data[:, axis]
@@ -99,7 +99,6 @@ def tpwrspc(varname, newname=None, overwrite=False, noline=False, nohanning=Fals
         return ''
 
     # Remove NaN points
-    tav = np.mean(t)  # We are going to store f,p at the time average point
     goodpoints = ~np.isnan(t) & ~np.isnan(y)
     if np.any(goodpoints):
         t = t[goodpoints]
@@ -110,15 +109,18 @@ def tpwrspc(varname, newname=None, overwrite=False, noline=False, nohanning=Fals
         return ''
 
     # Restrict to a time range if specified
-    if trange and len(trange) == 2:
-        ok = (trange[0] <= t < trange[1])
+    if trange is not None and len(trange) == 2:
+        tr = time_double(trange)
+        ok = (t >= tr[0]) & (t < tr[1])
         if not np.any(ok):
-            logging.info('No data in time range for:', varname)
-            logging.info('No Power spectrum for:', varname)
+            logging.info(f'No data in time range for: {varname}')
+            logging.info(f'No Power spectrum for: {varname}')
             return ''
         else:
             t = t[ok]
             y = y[ok]
+
+    tav = np.mean(t)  # We are going to store f,p at the time average point
 
     # Call the power spectrum function (previously defined)
     t = t-t[0]

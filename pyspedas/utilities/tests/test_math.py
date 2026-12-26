@@ -258,6 +258,26 @@ class AnalysisTestCases(BaseTestCase):
         spec = get_data("a_pwrspc")
         self.assertEqual(len(spec.y), 1)
         self.assertTrue(data_exists("a_pwrspc"))
+        # tpwrspc with a time range
+        tpwrspc("a", newname="a_trange", trange=[10, 60])
+        spec = get_data("a_trange")
+        a = get_data("a")
+        store_data("a_cut", data={"x": a.times[10:60], "y": a.y[10:60]})
+        tpwrspc("a_cut", newname="a_expected")
+        expected = get_data("a_expected")
+        assert_array_equal(spec.times, expected.times)
+        assert_array_equal(spec.y, expected.y)
+        assert_array_equal(spec.v, expected.v)
+        # Time strings work too, and a time range without data gives no spectrum
+        tr = ["1970-01-01/00:00:10", "1970-01-01/00:01:00"]
+        self.assertEqual(tpwrspc("a", newname="a_str", trange=tr), "a_str")
+        assert_array_equal(get_data("a_str").y, expected.y)
+        self.assertEqual(tpwrspc("a", newname="a_none", trange=[200, 300]), "")
+        # An axis that is too large falls back to the last column
+        store_data("a_vec", data={"x": a.times, "y": np.random.random((100, 3))})
+        tpwrspc("a_vec", newname="a_axis2", axis=2)
+        tpwrspc("a_vec", newname="a_axis3", axis=3)
+        assert_array_equal(get_data("a_axis3").y, get_data("a_axis2").y)
         # pwr_spec
         time = [time_float("2020-01-01") + i for i in range(10000)]
         quantity = [math.sin(i) for i in range(10000)]
