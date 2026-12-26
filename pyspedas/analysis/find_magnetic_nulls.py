@@ -186,7 +186,8 @@ def find_magnetic_nulls_fote(positions=None, fields=None, smooth_fields=True, sm
         Default: True
 
     scale_factor: float
-        The scale factor passed to the lingradest routine to scale some of the distances
+        Divisor for lengths used internally by lingradest. Output positions
+        and distances have the same units as the input positions.
         Default: 1.0
 
     Returns
@@ -194,7 +195,7 @@ def find_magnetic_nulls_fote(positions=None, fields=None, smooth_fields=True, sm
     list of str
         A list of tplot variables describing the nulls found::
 
-            'null_pos': Position of the null point, in the same coordinate system as imput positions
+            'null_pos': Position of the null point, in the same coordinate system as input positions
             'null_bary_dist': Distance between the null point and the barycenter of the tetrahedron
             'null_bary_dist_types': A composite variable more suitable for plotting, with the null to barycenter distances,
                   superimposed with symbols representing the type of each null found
@@ -378,8 +379,8 @@ def find_magnetic_nulls_fote(positions=None, fields=None, smooth_fields=True, sm
 
         # Solve for null position with respect to barycenter (maybe check for singular matrix first?)
 
-        r_null = np.linalg.solve(J,b0_neg)
-        F_null = b0 + np.matmul(J,r_null)
+        # lingradest divides displacements by scale_factor, but leaves Rbary in input units.
+        r_null = np.linalg.solve(J, b0_neg) * scale_factor
         r_null_bary_dist = np.linalg.norm(r_null)
         out_null_bary_dist[i] = r_null_bary_dist
 
@@ -392,7 +393,7 @@ def find_magnetic_nulls_fote(positions=None, fields=None, smooth_fields=True, sm
         p1_null_dist = np.linalg.norm(p1_null)
         p2_null = r2[i] - pos_null
         p2_null_dist = np.linalg.norm(p2_null)
-        p3_null = r3[i] + pos_null
+        p3_null = r3[i] - pos_null
         p3_null_dist = np.linalg.norm(p3_null)
         p4_null = r4[i] - pos_null
         p4_null_dist = np.linalg.norm(p4_null)
