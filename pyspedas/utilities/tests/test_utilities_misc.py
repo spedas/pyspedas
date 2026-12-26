@@ -147,6 +147,16 @@ class UtilTestCases(unittest.TestCase):
         self.assertEqual(get_units(name), "['mV', 'MV']")
         self.assertFalse(hasattr(get_data(name, units=True).y, "unit"))
 
+    def test_component_units_in_legend(self):
+        name = "units_legend"
+        self.addCleanup(del_data, name)
+        store_data(name, data={"x": [0, 1], "y": np.ones((2, 3))})
+        set_units(name, ["h", "min", "s"])
+        options(name, "legend_names", ["hours (h)", "minutes (min)", "seconds (s)"])
+        set_units(name, "s")
+        axis = get_data(name, metadata=True)["plot_options"]["yaxis_opt"]
+        self.assertEqual(axis["legend_names"], ["hours (s)", "minutes (s)", "seconds (s)"])
+
     def test_units_stored_directly_as_array(self):
         name = "legacy_units"
         self.addCleanup(del_data, name)

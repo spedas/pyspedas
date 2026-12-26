@@ -1,4 +1,5 @@
 import logging
+import re
 
 import numpy as np
 from astropy import units as u
@@ -217,6 +218,13 @@ def _common_unit(units):
     return units[0] if len(known) <= 1 else None
 
 
+def _replace_unit(label, old, new):
+    """Change a unit such as 'h' in 'hours (h)' without changing the word."""
+    if not old or not isinstance(label, str):
+        return label
+    return re.sub(r'(?<!\w)' + re.escape(old) + r'(?!\w)', lambda _: new, label)
+
+
 def get_units(name, *, per_component=False):
     """Return the units of a tplot variable.
 
@@ -305,12 +313,12 @@ def set_units(name, units):
             logging.warning("set_units: Expected one unit per vector component for %s.", variable)
             return False
 
-    for name in namelist:
-        logging.info("Setting units for " + name)
-        units_in = get_units(name)
-        old_components = get_units(name, per_component=True)
-        set_any(name, 'units', units)
-        metadata = get_data(name, metadata=True)
+    for variable in namelist:
+        logging.info("Setting units for " + variable)
+        units_in = get_units(variable)
+        old_components = get_units(variable, per_component=True)
+        set_any(variable, 'units', units)
+        metadata = get_data(variable, metadata=True)
         if components is None:
             metadata['data_att'].pop('component_units', None)
         else:
@@ -320,16 +328,16 @@ def set_units(name, units):
         if not units_in or not yaxis:
             continue
         if isinstance(yaxis.get('axis_label'), str):
-            yaxis['axis_label'] = yaxis['axis_label'].replace(units_in, str(units))
+            yaxis['axis_label'] = _replace_unit(yaxis['axis_label'], units_in, str(units))
         if yaxis.get('axis_subtitle') == f'[{units_in}]':
             yaxis['axis_subtitle'] = f'[{units}]'
         labels = yaxis.get('legend_names')
         if labels is not None:
-            if not isinstance(old_components, list) or len(old_components) != len(labels):
+            if not isinstance(old_components, list) or len(old_components) != len(labels) or _common_unit(old_components):
                 old_components = [units_in] * len(labels)
             new_components = components if components and len(components) == len(labels) else [str(units)] * len(labels)
             yaxis['legend_names'] = [
-                label.replace(old, new) if old else label
+                _replace_unit(label, old, new)
                 for label, old, new in zip(labels, old_components, new_components)
             ]
 
