@@ -2,8 +2,8 @@ import numpy as np
 import logging
 from .lingradest import lingradest
 from pyspedas import tinterpol
-from pyspedas.tplot_tools import get_data, store_data, time_double, time_string, time_clip, deflag
-from pyspedas.tplot_tools import tnames, options, tplot_options, tsmooth, tplot, get_coords, get_units, set_coords, set_units
+from pyspedas.tplot_tools import get_data, store_data, del_data, time_double, time_string, time_clip, deflag
+from pyspedas.tplot_tools import data_exists, options, tplot_options, tsmooth, tplot, get_coords, get_units, set_coords, set_units
 
 def classify_null_type(lambdas_in):
     """
@@ -161,7 +161,8 @@ typecode_strings = ['Unknown','X','O','A','B','A_s', 'B_s','X_a','X_b','O_a','O_
 typecode_symbols = ['.','x','$o$','4','4','>','>','x','x','$o$','$o$']
 typecode_colors = ['k','k','k','r','b','r','b','r','b','r','b']
 
-def find_magnetic_nulls_fote(positions=None, fields=None, smooth_fields=True, smooth_npts=10, smooth_median=True,scale_factor=1.0):
+def find_magnetic_nulls_fote(positions=None, fields=None, smooth_fields=True, smooth_npts=10,
+                             smooth_median=True, scale_factor=1.0, max_bary_dist=None):
     """
     Find magnetic null points, using the First Order Taylor Expansion (FOTE) method, from a set of four-point magnetic field observations.
 
@@ -189,6 +190,13 @@ def find_magnetic_nulls_fote(positions=None, fields=None, smooth_fields=True, sm
         Divisor for lengths used internally by lingradest. Output positions
         and distances have the same units as the input positions.
         Default: 1.0
+
+    max_bary_dist: float, optional
+        Maximum distance from the tetrahedron barycenter in the units of
+        the input positions (km for MMS). The limit must be finite and
+        nonnegative. More distant nulls are marked with NaN in the output
+        time series and omitted from the type markers. By default, no
+        distance limit is applied.
 
     Returns
     -------
@@ -247,6 +255,9 @@ def find_magnetic_nulls_fote(positions=None, fields=None, smooth_fields=True, sm
     >>> null_vars = pyspedas.find_magnetic_nulls_fote(fields=fields, positions=positions, smooth_fields=True,smooth_npts=10,smooth_median=True)
     >>> tplot(null_vars)
     """
+
+    if max_bary_dist is not None and (not np.isfinite(max_bary_dist) or max_bary_dist < 0):
+        raise ValueError("max_bary_dist must be finite and nonnegative")
 
     # Input data needs to be sanitized, by removing any nans, and finding a time range common
     # to all the deflagged variables
@@ -347,22 +358,20 @@ def find_magnetic_nulls_fote(positions=None, fields=None, smooth_fields=True, sm
                                 bz1, bz2, bz3, bz4,
                                 r1,r2,r3,r4, scale_factor=scale_factor)
 
-    # Output arrays
-    out_pos_null = np.zeros((datapoint_count,3))
-    out_pos_bary = np.zeros((datapoint_count,3))
-    out_null_bary_dist = np.zeros((datapoint_count))
-    out_null_p1_dist = np.zeros((datapoint_count))
-    out_null_p2_dist = np.zeros((datapoint_count))
-    out_null_p3_dist = np.zeros((datapoint_count))
-    out_null_p4_dist = np.zeros((datapoint_count))
-    out_null_eta = np.zeros((datapoint_count))
-    out_null_xi = np.zeros((datapoint_count))
-    out_typecode = np.zeros((datapoint_count))
-    out_max_reconstruction_error = np.zeros((datapoint_count))
+    # Leave gaps at rejected samples so plots don't connect across them.
+    out_pos_null = np.full((datapoint_count, 3), np.nan)
+    out_null_bary_dist = np.full(datapoint_count, np.nan)
+    out_null_p1_dist = np.full(datapoint_count, np.nan)
+    out_null_p2_dist = np.full(datapoint_count, np.nan)
+    out_null_p3_dist = np.full(datapoint_count, np.nan)
+    out_null_p4_dist = np.full(datapoint_count, np.nan)
+    out_null_eta = np.full(datapoint_count, np.nan)
+    out_null_xi = np.full(datapoint_count, np.nan)
+    out_typecode = np.full(datapoint_count, np.nan)
+    out_max_reconstruction_error = np.full(datapoint_count, np.nan)
 
     for i in range(datapoint_count):
         Rbary = lingrad_output['Rbary'][i]
-        out_pos_bary[i,:] = Rbary[:]
 
         # Get field vector at barycenter for i-th point
         bxbc = lingrad_output['Bxbc'][i]
@@ -382,6 +391,10 @@ def find_magnetic_nulls_fote(positions=None, fields=None, smooth_fields=True, sm
         # lingradest divides displacements by scale_factor, but leaves Rbary in input units.
         r_null = np.linalg.solve(J, b0_neg) * scale_factor
         r_null_bary_dist = np.linalg.norm(r_null)
+        if max_bary_dist is not None and r_null_bary_dist > max_bary_dist:
+            # Scaling the Jacobian can shift a null at the limit by a few ulps.
+            if not np.isclose(r_null_bary_dist, max_bary_dist, rtol=1e-12, atol=0):
+                continue
         out_null_bary_dist[i] = r_null_bary_dist
 
         # Translate r_null to origin of probe coordinate system
@@ -518,12 +531,18 @@ def find_magnetic_nulls_fote(positions=None, fields=None, smooth_fields=True, sm
     symvars_colors = ['k']
     symvars_legends = ['Distance']
     symvars_markers = ["none"]
+    # Only remove obsolete markers that belonged to the previous FOTE plot.
+    previous_markers = []
+    if max_bary_dist is not None and data_exists('null_bary_dist_types'):
+        previous = get_data('null_bary_dist_types', metadata=True)
+        if isinstance(previous, dict):
+            previous_markers = previous.get('plot_options', {}).get('overplots_mpl', [])
     all_idx=np.arange(len(out_typecode))
     for i in range(11):
         cond = out_typecode == i
         idx = all_idx[cond]
+        tvar = 'null_type'+str(i)
         if len(idx) > 0:
-            tvar = 'null_type'+str(i)
             store_data(tvar,data={'x':times[idx],'y':out_null_bary_dist[idx]})
             options(tvar, 'marker',typecode_symbols[i])
             options(tvar,'markersize',10)
@@ -533,6 +552,8 @@ def find_magnetic_nulls_fote(positions=None, fields=None, smooth_fields=True, sm
             symvars_legends.append(typecode_strings[i])
             symvars_markers.append(typecode_symbols[i])
             symvars.append(tvar)
+        elif tvar in previous_markers and data_exists(tvar):
+            del_data(tvar)
     # Make a pseudovariable combining the different typecodes, so we get a line plot from magnull_null_bary_distance,
     # and a scatter plot of the symbols showing the null classification types, all in one panel.
     store_data('null_bary_dist_types',data=symvars)

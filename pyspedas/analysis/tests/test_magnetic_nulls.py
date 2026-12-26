@@ -49,6 +49,38 @@ class NullDistanceTestCases(unittest.TestCase):
                 np.testing.assert_allclose(get_data("null_bary_dist").y, [1, 10, 5])
                 np.testing.assert_allclose(get_data("null_sc_distances").y, distances)
 
+    def test_max_bary_dist(self):
+        names = pyspedas.find_magnetic_nulls_fote(
+            self.positions, self.fields, smooth_fields=False, scale_factor=1000., max_bary_dist=5.
+        )
+        # The null at the limit is retained, and the gap is preserved in every output.
+        np.testing.assert_allclose(get_data("null_bary_dist").y, [1, np.nan, 5])
+        for name in names + ["null_eta", "null_xi"]:
+            data = get_data(name)
+            np.testing.assert_array_equal(data.times, [1, 2, 3])
+            self.assertTrue(np.isnan(data.y[1]).all(), name)
+            self.assertTrue(np.isfinite(data.y[[0, 2]]).all(), name)
+        np.testing.assert_array_equal(get_data("null_type4").times, [1, 3])
+
+    def test_no_nulls_within_limit(self):
+        # Repeating the calculation with a stricter limit must also update the plot.
+        pyspedas.find_magnetic_nulls_fote(self.positions, self.fields, smooth_fields=False)
+        self.assertEqual(pyspedas.count_traces("null_bary_dist_types"), 2)
+        pyspedas.store_data("null_type3", data={"x": [1, 2], "y": [6, 7]})
+        names = pyspedas.find_magnetic_nulls_fote(
+            self.positions, self.fields, smooth_fields=False, max_bary_dist=0.
+        )
+        for name in names:
+            self.assertTrue(np.isnan(get_data(name).y).all(), name)
+        self.assertEqual(pyspedas.count_traces("null_bary_dist_types"), 1)
+        self.assertFalse(pyspedas.data_exists("null_type4"))
+        np.testing.assert_array_equal(get_data("null_type3").y, [6, 7])
+
+    def test_invalid_max_bary_dist(self):
+        for limit in (-1., np.inf, np.nan):
+            with self.subTest(limit=limit), self.assertRaisesRegex(ValueError, "max_bary_dist"):
+                pyspedas.find_magnetic_nulls_fote(self.positions, self.fields, max_bary_dist=limit)
+
 
 class MagNullTestCases(unittest.TestCase):
 
