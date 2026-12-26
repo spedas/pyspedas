@@ -75,6 +75,47 @@ class CDFToTplotTestCases(unittest.TestCase):
         cdf.close()
         return epoch
 
+    def test_component_units_across_files(self):
+        """Report mixed UNIT_PTR values once per output variable and import."""
+        with tempfile.TemporaryDirectory() as tmpdir:
+            paths = [os.path.join(tmpdir, f"{day}.cdf") for day in (1, 2)]
+            for day, path in enumerate(paths, start=1):
+                start = cdflib.cdfepoch.compute_tt2000([2020, 1, day, 0, 0, 0, 0, 0, 0])
+                with CDFWriter(path) as cdf:
+                    cdf.write_var(
+                        {"Variable": "Epoch", "Data_Type": CDFWriter.CDF_TIME_TT2000,
+                         "Num_Elements": 1, "Rec_Vary": True, "Dim_Sizes": []},
+                        var_attrs={"VAR_TYPE": "support_data"},
+                        var_data=start + np.arange(2) * 1_000_000_000,
+                    )
+                    for name, units in (("pos", ["deg > latitude", "deg", "km"]),
+                                        ("time", ["h", "min", "s"]),
+                                        ("xyz", ["km", "KM", "km"])):
+                        cdf.write_var(
+                            {"Variable": name + "_units", "Data_Type": CDFWriter.CDF_CHAR,
+                             "Num_Elements": 16, "Rec_Vary": False, "Dim_Sizes": [3]},
+                            var_attrs={"VAR_TYPE": "metadata"}, var_data=units,
+                        )
+                        cdf.write_var(
+                            {"Variable": name, "Data_Type": CDFWriter.CDF_DOUBLE,
+                             "Num_Elements": 1, "Rec_Vary": True, "Dim_Sizes": [3]},
+                            var_attrs={"VAR_TYPE": "data", "DEPEND_0": "Epoch", "UNIT_PTR": name + "_units"},
+                            var_data=np.ones((2, 3)) * day,
+                        )
+
+            for notplot in (True, False):
+                with self.assertLogs(level="WARNING") as logs:
+                    pyspedas.cdf_to_tplot(paths, prefix="erg_", notplot=notplot)
+                self.assertEqual(len(logs.records), 2)
+                for name in ("erg_pos", "erg_time"):
+                    self.assertEqual(sum(name in msg for msg in logs.output), 1)
+
+        self.assertEqual(pyspedas.get_data("erg_pos").y.shape, (4, 3))
+        self.assertEqual(pyspedas.get_units("erg_pos"), "['deg', 'deg', 'km']")
+        self.assertEqual(pyspedas.get_units("erg_pos", per_component=True), ["deg", "deg", "km"])
+        self.assertEqual(pyspedas.get_units("erg_xyz"), "km")
+        self.assertEqual(pyspedas.get_units("erg_xyz", per_component=True), ["km", "KM", "km"])
+
     def test_supported_cdflib_metadata_without_version_check(self):
         """Read real CDF metadata without inspecting cdflib's version string."""
         with tempfile.TemporaryDirectory() as tmpdir:

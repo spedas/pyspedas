@@ -93,6 +93,80 @@ class UtilTestCases(unittest.TestCase):
                        attr_dict={'data_att': {'units': 'nT'}})
             self.assertEqual(get_data(name, units=True).y.unit, u.nT)
 
+    def test_set_component_units(self):
+        """Changing a vector's units must also replace any old component units."""
+        names = ["units_test_a", "units_test_b"]
+        self.addCleanup(del_data, names)
+        for name in names:
+            store_data(name, data={"x": [0, 1], "y": np.ones((2, 3))})
+            set_units(name, "km")
+            options(name, "ytitle", "Position [km]")
+
+        units = np.array(["deg", "deg", "km"])
+        self.assertTrue(set_units("units_test_*", units))
+        units[2] = "m"
+        self.assertEqual(get_units(names[0]), "['deg', 'deg', 'km']")
+        components = get_units(names[0], per_component=True)
+        self.assertEqual(components, ["deg", "deg", "km"])
+        components[0] = "rad"
+        self.assertEqual(get_units(names[0], per_component=True)[0], "deg")
+        self.assertEqual(get_units(names[1], per_component=True)[2], "km")
+
+        self.assertTrue(set_units(names, "m"))
+        for name in names:
+            self.assertEqual(get_units(name, per_component=True), "m")
+            axis = get_data(name, metadata=True)["plot_options"]["yaxis_opt"]
+            self.assertEqual(axis["axis_label"], "Position [m]")
+        self.assertTrue(set_units(names, None))
+        for name in names:
+            self.assertIsNone(get_units(name))
+
+    def test_split_component_units(self):
+        """Units and labels follow the selected columns, even out of order."""
+        name = "split_units"
+        self.addCleanup(del_data, "split_units*")
+        store_data(name, data={"x": [0, 1], "y": [[5., 15., 7000.], [6., 14., 7001.]]})
+        set_units(name, "km")
+        options(name, "legend_names", ["Lat (km)", "Lon (km)", "R (km)"])
+        set_units(name, ["deg", "deg", "km"])
+        radius, latitude = split_vec(name, columns=[2, 0])
+        for variable, unit, label, values in ((radius, "km", "R (km)", [7000., 7001.]),
+                                              (latitude, "deg", "Lat (deg)", [5., 6.])):
+            self.assertEqual(get_units(variable, per_component=True), unit)
+            self.assertEqual(get_data(variable, units=True).y.unit, u.Unit(unit))
+            np.testing.assert_array_equal(get_data(variable).y, values)
+            axis = get_data(variable, metadata=True)["plot_options"]["yaxis_opt"]
+            self.assertEqual(axis["legend_names"], [label])
+        self.assertEqual(get_units(name, per_component=True), ["deg", "deg", "km"])
+
+    def test_mixed_si_prefixes(self):
+        name = "units_voltage"
+        self.addCleanup(del_data, name)
+        store_data(name, data={"x": [0, 1], "y": np.ones((2, 2))})
+        set_units(name, ["mV", "MV"])
+        self.assertEqual(get_units(name), "['mV', 'MV']")
+        self.assertFalse(hasattr(get_data(name, units=True).y, "unit"))
+
+    def test_units_stored_directly_as_array(self):
+        name = "legacy_units"
+        self.addCleanup(del_data, name)
+        store_data(name, data={"x": [0, 1], "y": np.ones((2, 2))},
+                   attr_dict={"data_att": {"units": np.array(["deg", "km"])}})
+        self.assertEqual(get_units(name, per_component=True), ["deg", "km"])
+        self.assertEqual(get_units(name), "['deg', 'km']")
+        self.assertTrue(set_units(name, "km"))
+        self.assertEqual(get_units(name), "km")
+
+    def test_invalid_component_units_leave_all_matches_unchanged(self):
+        self.addCleanup(del_data, "units_test_*")
+        store_data("units_test_a", data={"x": [0, 1], "y": np.ones((2, 3))})
+        set_units("units_test_a", "km")
+        store_data("units_test_b", data={"y": np.ones((2, 3))})
+        with self.assertLogs(level="WARNING"):
+            self.assertFalse(set_units("units_test_a", ["deg", "km"]))
+            self.assertFalse(set_units("units_test_*", ["deg", "deg", "km"]))
+        self.assertEqual(get_units("units_test_a"), "km")
+
     def test_dailynames(self):
         """Test dailynames function."""
         self.assertTrue(dailynames(trange=["2015-12-1", "2015-12-1/2:00"], hour_res=True) == ["2015120100", "2015120101"])
