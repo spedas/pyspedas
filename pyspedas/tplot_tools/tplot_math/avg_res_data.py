@@ -41,7 +41,7 @@ def avg_res_data(tvar,res,newname=None):
     tvar_new.attrs = copy.deepcopy(pyspedas.tplot_tools.data_quants[tvar].attrs)
 
     if newname is None:
-        pyspedas.tplot_tools.data_quants[tvar] = newname
+        pyspedas.tplot_tools.data_quants[tvar] = tvar_new
     else:
         if 'spec_bins' in pyspedas.tplot_tools.data_quants[tvar].coords:
            pyspedas.store_data(newname, data={'x': tvar_new.coords['time'].values, 'y': tvar_new.values,
