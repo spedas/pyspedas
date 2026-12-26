@@ -383,6 +383,51 @@ class TestAnalysisFunctions(unittest.TestCase):
         self.assertTrue(d2[1][-1][0] == 15.0)
         self.assertTrue(len(d2[2]) == len(d2[0]))
 
+    def test_avg_data_width_irregular_times(self):
+        """Width averages follow actual sample times across gaps (#1298)."""
+        store_data("irregular", data={
+            "x": [0, 1, 8, 100, 102, 107, 110],
+            "y": [1, np.nan, 5, 6, 9, 12, 20],
+        })
+        avg_data("irregular", width=3)
+        result = get_data("irregular-avg")
+        assert_allclose(result.times, [3, 103])
+        assert_allclose(result.y, [3, 9])
+
+        avg_data("irregular", width=2, trange=[8, 107])
+        result = get_data("irregular-avg")
+        assert_allclose(result.times, [54, 104.5])
+        assert_allclose(result.y, [5.5, 10.5])
+
+    def test_avg_data_width_nan_gaps(self):
+        """All-NaN windows keep their timestamps when the sampling rate changes."""
+        store_data("gaps", data={
+            "x": [0, 30, 60, 90, 91, 92, 93, 94, 95],
+            "y": [np.nan] * 6 + [1, 3, 20],
+        })
+        for median, expected in [(False, 8), (True, 3)]:
+            with self.subTest(median=median):
+                avg_data("gaps", width=3, median=median)
+                result = get_data("gaps-avg")
+                assert_allclose(result.times, [30, 91, 94])
+                assert_allclose(result.y, [np.nan, np.nan, expected])
+
+    def test_avg_data_median(self):
+        """Outliers affect neither the middle sample time nor the median value."""
+        store_data("spikes", data={
+            "x": [0, 1, 50, 60, 64, 65],
+            "y": [[1, 2], [3, np.nan], [101, 8], [9, 6], [7, 8], [80, 2]],
+        })
+        avg_data("spikes", width=3, median=True)
+        result = get_data("spikes-avg")
+        assert_allclose(result.times, [1, 64])
+        assert_allclose(result.y, [[3, 5], [9, 6]])
+
+        avg_data("spikes", res=60, median=True)
+        result = get_data("spikes-avg")
+        assert_allclose(result.times, [30, 90])
+        assert_allclose(result.y, [[3, 5], [9, 6]])
+
     def test_avg_data_idl(self):
         # Compare data with IDL avg_data
         # Requires file: avg_data_validate.tplot from
