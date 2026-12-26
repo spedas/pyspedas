@@ -14,6 +14,7 @@ from datetime import timedelta
 from pyspedas.tplot_tools import store_data
 from pyspedas.tplot_tools import tplot
 from pyspedas.tplot_tools import options
+from pyspedas.tplot_tools.data_att_getters_setters import _common_unit
 import pyspedas
 import copy
 from collections.abc import Iterable
@@ -35,6 +36,10 @@ def cdf_to_tplot(filenames, mastercdf=None, varformat=None, exclude_format=None,
         "DEPEND_0" that describes which variable is x axis.  If the data is 2D,
         then an attribute "DEPEND_1" must describe which variable contains the
         secondary axis.
+
+    Component units in UNITS or UNIT_PTR are available through
+    ``get_units(name, per_component=True)``. Mixed units produce one warning
+    per output variable per call, even when loading multiple files.
 
     Parameters:
         filenames : str/list of str
@@ -86,6 +91,7 @@ def cdf_to_tplot(filenames, mastercdf=None, varformat=None, exclude_format=None,
     epoch_cache = {}
     output_table = {}
     metadata = {}
+    warned_mixed_units = set()
 
     if prefix is None:
         prefix = ''
@@ -787,24 +793,16 @@ def cdf_to_tplot(filenames, mastercdf=None, varformat=None, exclude_format=None,
                                 units = filter_greater_than(unit_ptr_array.flatten().tolist())
                         except:
                             pass
-                if isinstance(units, (list,np.ndarray)):
-                    # If units is a list or array, and are all the same, replace with the single value
-                    # Otherwise, stringify the whole array
-                    firstunit=units[0].lower()
-                    allsame=True
-                    for u in units:
-                        if u.lower() != firstunit:
-                            allsame=False
-                    if allsame:
-                        # Return units as a scalar
-                        metadata[var_name]['units'] = units[0]
-                    else:
-                        # Go ahead and stringify the whole mess to force it to bw a scalar
-                        # TODO: there must be a better way to handle this!
-                        logging.warning(f'Variable {var_name} in file {cdf_file} has non-homogeneous unit values {units}')
-                        metadata[var_name]['units'] = str(units)
-                else:
-                     metadata[var_name]['units'] = str(units)
+                if isinstance(units, list) and units:
+                    metadata[var_name]['component_units'] = units
+                    common = _common_unit(units)
+                    if common is not None:
+                        units = common
+                    elif var_name not in warned_mixed_units:
+                        logging.warning("Variable %s in file %s has non-homogeneous unit values %s",
+                                        var_name, filename, units)
+                        warned_mixed_units.add(var_name)
+                metadata[var_name]['units'] = str(units)
 
                 if metadata[var_name]['scale_type'] is None:
                     alt_scale_type = var_atts.get("SCALETYP", "linear")
@@ -892,11 +890,13 @@ def cdf_to_tplot(filenames, mastercdf=None, varformat=None, exclude_format=None,
                 # populate data_att; used by PySPEDAS as a common interface to
                 # data attributes such as units, coordinate system, etc
                 attr_dict["data_att"] = {"coord_sys": "",
-                                         #"units": metadata[var_name]['var_attrs'].get('UNITS'),
                                          "units": metadata[var_name]['units'],
                                          "depend_1_units": metadata[var_name].get('DEPEND_1_UNITS'),
                                          "depend_2_units": metadata[var_name].get('DEPEND_2_UNITS'),
                                          "depend_3_units": metadata[var_name].get('DEPEND_3_UNITS')}
+
+                if 'component_units' in metadata[var_name]:
+                    attr_dict['data_att']['component_units'] = metadata[var_name]['component_units']
 
                 # populate depend_1_units in data_att, if it's not set
                 if attr_dict['data_att']['depend_1_units'] is None and metadata[var_name]['var_attrs'].get('UNITS') is not None:

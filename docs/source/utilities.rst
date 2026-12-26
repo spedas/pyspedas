@@ -150,6 +150,22 @@ need access to certain metadata to operate properly.  When loading from external
 this is often taken care of automatically, but if your code needs to create its own tplot variables
 or inspect metadata for input variables, these routines can help.
 
+For a vector containing latitude, longitude and radius, the three components
+can have different units. Use ``per_component=True`` to read them in order.
+Without this option, ``get_units`` keeps returning a string for plot labels.
+For example, given a three-column variable named ``position``:
+
+.. code-block:: python
+
+    pyspedas.set_units("position", ["deg", "deg", "km"])
+    units = pyspedas.get_units("position", per_component=True)
+    # units[2] is "km"
+
+``cdf_to_tplot`` also reads component units from CDF ``UNITS`` or ``UNIT_PTR``.
+Use ``split_vec`` to work with each component in its own unit.
+Setting a single unit replaces any previous component units without
+rescaling the data.
+
 .. autofunction:: pyspedas.get_coords
 .. autofunction:: pyspedas.set_coords
 .. autofunction:: pyspedas.rotmat_set_coords

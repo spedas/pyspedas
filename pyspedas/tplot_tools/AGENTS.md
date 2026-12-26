@@ -88,7 +88,9 @@ Most names are re-exported from `pyspedas` itself (`pyspedas/__init__.py`).
   `metadata=True` the live `.attrs` dict. `pyspedas.get()` defaults to `dt=True, units=True`.
   A missing name returns `None` with only an info-level log.
 - `cdf_to_tplot()` fills `.attrs['CDF']` (`VATT`, `GATT`, `FILENAME`, `LABELS`) and `.attrs['data_att']`
-  (`coord_sys`, `units`, `depend_1_units`, ...). cotrans and the geopack wrappers read
+  (`coord_sys`, `units`, `depend_1_units`, ...). `units` remains a string for plot labels.
+  The optional `component_units` list is available through `get_units(name, per_component=True)`.
+  cotrans and the geopack wrappers read
   `coord_sys` and `units` through `data_att_getters_setters.py`.
 
 ## Things to know
