@@ -1,4 +1,4 @@
-"""Range controls for projected vector plots, using local synthetic data."""
+"""Range controls for projected vectors and array plots, using local synthetic data."""
 
 import unittest
 
@@ -9,6 +9,65 @@ import matplotlib.pyplot as plt
 import numpy as np
 
 from pyspedas import del_data, set_units, store_data, tplotxy, tplotxy3
+
+
+class ArrayPlotTests(unittest.TestCase):
+    def tearDown(self):
+        plt.close("all")
+
+    def test_log_power_spectrum(self):
+        frequency = np.geomspace(1, 4000, 32)
+        power = 0.01 / frequency**2
+        fig = tplotxy(
+            x=frequency, y=power, xlog=True, ylog=True, hrange=(1, 4000),
+            vrange=(1e-10, 1), xlabel="Frequency (Hz)", ylabel="PSD (nT²/Hz)",
+            grid=True, grid_properties={"which": "both", "linestyle": "--", "alpha": 0.4},
+            display=False,
+        )
+        axis = fig.xy_axis
+        np.testing.assert_array_equal(axis.lines[0].get_xdata(), frequency)
+        np.testing.assert_array_equal(axis.lines[0].get_ydata(), power)
+        self.assertEqual(axis.get_xscale(), "log")
+        self.assertEqual(axis.get_yscale(), "log")
+        np.testing.assert_allclose(axis.get_xlim(), (1, 4000))
+        np.testing.assert_allclose(axis.get_ylim(), (1e-10, 1))
+        self.assertEqual(axis.get_xlabel(), "Frequency (Hz)")
+        self.assertEqual(axis.get_ylabel(), "PSD (nT²/Hz)")
+        self.assertFalse(axis.patches)
+        self.assertEqual(axis.get_aspect(), "auto")
+        for tick in (axis.xaxis.get_major_ticks()[0], axis.yaxis.get_minor_ticks(1)[0]):
+            self.assertTrue(tick.gridline.get_visible())
+            self.assertEqual(tick.gridline.get_linestyle(), "--")
+            self.assertEqual(tick.gridline.get_alpha(), 0.4)
+
+    def test_array_styles_and_independent_axis_scales(self):
+        fig = tplotxy(
+            x=[-1, 0, 1], y=[10, 100, 1000], ylog=True, reverse_y=True,
+            colors="red", legend_names="Power", grid=False, display=False,
+        )
+        axis = fig.xy_axis
+        self.assertEqual(axis.get_xscale(), "linear")
+        self.assertEqual(axis.get_yscale(), "log")
+        self.assertEqual(axis.lines[0].get_color(), "red")
+        self.assertEqual(axis.get_legend().get_texts()[0].get_text(), "Power")
+        self.assertFalse(any(line.get_visible() for line in axis.get_xgridlines()))
+        fig.set_vrange((1, 10000))
+        np.testing.assert_allclose(axis.get_ylim(), (10000, 1))
+
+    def test_grid_option_overrides_visibility_without_mutating_style(self):
+        style = {"visible": False, "alpha": 0.4}
+        fig = tplotxy(x=[0, 1], y=[1, 2], grid=True, grid_properties=style, display=False)
+        self.assertTrue(fig.xy_axis.get_xgridlines()[0].get_visible())
+        self.assertFalse(style["visible"])
+
+    def test_invalid_array_inputs(self):
+        for inputs in (
+            {"x": [1]}, {"y": [1]}, {"x": [], "y": []},
+            {"x": [1], "y": [1, 2]}, {"x": [[1]], "y": [1]},
+            {"tvars": "orbit", "x": [1], "y": [2]},
+        ):
+            with self.subTest(inputs=inputs), self.assertRaises(ValueError):
+                tplotxy(**inputs, display=False)
 
 
 class PlotRangeTests(unittest.TestCase):

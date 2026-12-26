@@ -19,7 +19,8 @@ def _set_vrange(fig, limits):
     set_axis_range(fig.xy_axis, limits, "y")
     fig.canvas.draw_idle()
 
-def tplotxy(tvars,
+
+def tplotxy(tvars=None,
             plane='xy',
             center_origin=True,
             reverse_x = False,
@@ -49,19 +50,35 @@ def tplotxy(tvars,
             axis=None,
             hrange=None,
             vrange=None,
+            *,
+            x=None,
+            y=None,
+            xlabel=None,
+            ylabel=None,
+            xlog=False,
+            ylog=False,
+            grid=None,
+            grid_properties=None,
             ):
     """
-    Plot one or more 3d tplot variables, by projecting them onto one of the coordinate planes XY, XY, or YZ.
+    Plot a pair of 1-D arrays or project 3-D tplot variables onto a coordinate plane.
+
+    Pass either ``x`` and ``y`` or ``tvars``. Array plots use the supplied values
+    directly, with independent axis limits and no central body. The projection
+    options ``plane``, ``plot_units``, ``center_origin``, ``show_centerbody`` and
+    ``centerbody_size_re`` only apply to tplot variables.
 
     Parameters
     ----------
-    tvars: string or list of strings
+    tvars: string or list of strings, optional
         Tplot variables to be plotted (wildcards accepted).  The data array should be ntimesx3,
         or in the case of field line plots, ntimesxnpointsx3
-    plane: string or list of strings
+    plane: string
         Plane to project the 3d vectors onto. Valid options: 'xy', 'xz', 'yz'. Default: 'xy'
     center_origin: bool
         If True, center the plot on the origin.
+    plot_units: str, optional
+        Units for projected coordinates, e.g. 'km' or 're' (default).
     reverse_x: bool
         If True, reverse the x-axis of the plot (more positive values to the left).  This is handy
         for GSE-like orbit plots if you want the sun depicted toward the left
@@ -120,12 +137,23 @@ def tplotxy(tvars,
     axis: Matplotlib axes object
         Use an existing set of axes to plot on (mainly for recursive calls to render composite variables)
     hrange: two-element sequence, optional
-        Horizontal plot limits in plot_units, regardless of the projected coordinate.
+        Horizontal limits in array units or projected plot_units.
     vrange: two-element sequence, optional
-        Vertical plot limits in plot_units, regardless of the projected coordinate.
+        Vertical limits in array units or projected plot_units.
         The returned figure provides set_hrange and set_vrange methods for
         changing the limits after plotting.
-
+    x, y: array-like, optional
+        Nonempty one-dimensional arrays of equal length, e.g. frequency and power.
+    xlabel, ylabel: str, optional
+        Axis labels. For projected data these override the coordinate labels.
+    xlog, ylog: bool, optional
+        Use a logarithmic scale for the corresponding array axis.
+    grid: bool, optional
+        Show or hide grid lines. By default, keep the Matplotlib setting.
+        This option takes precedence over ``visible`` in ``grid_properties``.
+    grid_properties: dict, optional
+        Keyword arguments for Matplotlib's ``Axes.grid`` when ``grid=True``,
+        e.g. ``{"which": "both", "linestyle": "--", "alpha": 0.4}``.
 
     Returns
     -------
@@ -137,20 +165,26 @@ def tplotxy(tvars,
 
         display = CONFIG["plotting"]["global_display"]
 
-    tvars = tplot_wildcard_expand(tvars)
-    if len(tvars) < 1:
-        logging.error("No matching variables found to plot")
-        return
+    if x is not None or y is not None:
+        if tvars is not None or x is None or y is None:
+            raise ValueError("Supply either tvars or both x and y")
+        x, y = np.asanyarray(x), np.asanyarray(y)
+        if x.ndim != 1 or y.ndim != 1 or x.size == 0 or x.size != y.size:
+            raise ValueError("x and y must be nonempty 1-D arrays of equal length")
+        ntraces = 1
+    else:
+        if xlog or ylog:
+            raise ValueError("xlog and ylog require array inputs x and y")
+        tvars = tplot_wildcard_expand(tvars)
+        if len(tvars) < 1:
+            logging.error("No matching variables found to plot")
+            return
 
-    plane = plane.lower()
-    if plane not in ['xy', 'xz', 'yz']:
-        logging.error(f'Invalid plane {plane}: must be one of "xy", "xz", "yz"')
-        return
-    # Get maximum range of each variable to set plot x/y range
-    max_x = 0
-    max_y = 0
-    min_x = 0
-    min_y = 0
+        plane = plane.lower()
+        if plane not in ['xy', 'xz', 'yz']:
+            logging.error(f'Invalid plane {plane}: must be one of "xy", "xz", "yz"')
+            return
+        ntraces = len(tvars)
 
     xsize=4.0
     ysize=4.0
@@ -171,15 +205,89 @@ def tplotxy(tvars,
     if legend_names is not None:
         if not isinstance(legend_names, (list, np.ndarray,tuple)):
             legend_names = [legend_names]
-        if len(legend_names) != len(tvars):
-            logging.warning(f"Length of legend_names ({len(legend_names)}) does not match length of tvars ({len(tvars)}), disabling legends")
-            legend_names= None
+        if len(legend_names) != ntraces:
+            logging.warning("Length of legend_names (%d) does not match number of traces (%d), disabling legends",
+                            len(legend_names), ntraces)
+            legend_names = None
 
     if fig is None and axis is None:
         fig, axis = plt.subplots(sharey=True, sharex=True, figsize=(xsize, ysize), layout='constrained')
 
     if title is not None and title != '':
         fig.suptitle(title)
+
+    def plot_trace(index, proj_x, proj_y):
+        color = colors[index % len(colors)]
+        style = linestyles[index % len(linestyles)]
+        width = linewidths[index % len(linewidths)]
+        marker = markers[index % len(markers)]
+        start = startmarkers[index % len(startmarkers)]
+        end = endmarkers[index % len(endmarkers)]
+
+        lines = axis.plot(proj_x, proj_y, color=color, linestyle=style, linewidth=width,
+                          marker=marker, markersize=markersize, markevery=markevery)
+        if start is not None:
+            axis.plot(proj_x[0], proj_y[0], color=color, linestyle=style, marker=start, markersize=markersize)
+        if end is not None:
+            axis.plot(proj_x[-1], proj_y[-1], color=color, linestyle=style, marker=end, markersize=markersize)
+
+        # A field-line variable can draw several lines but needs only one legend entry.
+        if legend_names is not None and lines:
+            lines[0].set_label(legend_names[index])
+
+    if x is not None:
+        if xlog:
+            axis.set_xscale("log")
+        if ylog:
+            axis.set_yscale("log")
+        plot_trace(0, x, y)
+    elif not _plot_orbits(axis, tvars, plane, plot_units, center_origin, show_centerbody, centerbody_size_re, plot_trace):
+        return
+
+    if xlabel is not None:
+        axis.set_xlabel(xlabel)
+    if ylabel is not None:
+        axis.set_ylabel(ylabel)
+    if grid:
+        grid_options = dict(grid_properties or {})
+        grid_options["visible"] = True
+        axis.grid(**grid_options)
+    elif grid is not None:
+        axis.grid(visible=False, which="both")
+
+    if reverse_x:
+        axis.invert_xaxis()
+    if reverse_y:
+        axis.invert_yaxis()
+
+    fig.xy_axis = axis
+    fig.set_hrange = MethodType(_set_hrange, fig)
+    fig.set_vrange = MethodType(_set_vrange, fig)
+    if hrange is not None:
+        fig.set_hrange(hrange)
+    if vrange is not None:
+        fig.set_vrange(vrange)
+
+    if legend_names is not None:
+        axis.legend(loc=legend_location, markerfirst=True)
+
+    fig.canvas.draw()
+
+    save_plot(save_png=save_png, save_eps=save_eps, save_jpeg=save_jpeg, save_pdf=save_pdf, save_svg=save_svg, dpi=dpi)
+
+    if display:
+        plt.show()
+
+    return fig
+
+
+def _plot_orbits(axis, tvars, plane, plot_units, center_origin, show_centerbody, centerbody_size_re, plot_trace):
+    """Project tplot variables and draw them on equally scaled spatial axes."""
+    # Get maximum range of each variable to set plot x/y range
+    max_x = 0
+    max_y = 0
+    min_x = 0
+    min_y = 0
 
     km_in_re = 6371.2
     if plot_units is None:
@@ -278,33 +386,7 @@ def tplotxy(tvars,
         min_x = np.nanmin([local_xmin, min_x])
         min_y = np.nanmin([local_ymin, min_y])
 
-        n_colors = len(colors)
-        thiscolor = colors[index % n_colors]
-        n_styles = len(linestyles)
-        thisstyle = linestyles[index % n_styles]
-        n_widths = len(linewidths)
-        thiswidth = linewidths[index % n_widths]
-        n_markers = len(markers)
-        thismarker = markers[index % n_markers]
-        n_startmarkers = len(startmarkers)
-        thisstartmarker = startmarkers[index % n_startmarkers]
-        n_endmarkers = len(endmarkers)
-        thisendmarker = endmarkers[index % n_endmarkers]
-
-        this_line = axis.plot(proj_x, proj_y, color=thiscolor, linestyle=thisstyle, linewidth=thiswidth, marker=thismarker, markersize=markersize, markevery=markevery)
-        if thisstartmarker is not None:
-            axis.plot(proj_x[0], proj_y[0], color=thiscolor, linestyle=thisstyle, marker=thisstartmarker, markersize=markersize)
-        if thisendmarker is not None:
-            axis.plot(proj_x[-1], proj_y[-1], color=thiscolor, linestyle=thisstyle, marker=thisendmarker, markersize=markersize)
-
-        if legend_names is not None:
-            try:
-                if isinstance(this_line, list):
-                    this_line[0].set_label(legend_names[index])
-                else:
-                    this_line.set_label(legend_names[index])
-            except IndexError:
-                continue
+        plot_trace(index, proj_x, proj_y)
 
     if center_origin:
         x_halfwidth = np.nanmax(np.abs([max_x, min_x]))
@@ -341,27 +423,4 @@ def tplotxy(tvars,
             axis.add_artist(w1)
 
     axis.set_aspect('equal')
-    if reverse_x:
-        axis.invert_xaxis()
-    if reverse_y:
-        axis.invert_yaxis()
-
-    fig.xy_axis = axis
-    fig.set_hrange = MethodType(_set_hrange, fig)
-    fig.set_vrange = MethodType(_set_vrange, fig)
-    if hrange is not None:
-        fig.set_hrange(hrange)
-    if vrange is not None:
-        fig.set_vrange(vrange)
-
-    if legend_names is not None:
-        legend = axis.legend(loc=legend_location, markerfirst=True)
-
-    fig.canvas.draw()
-
-    save_plot(save_png=save_png, save_eps=save_eps, save_jpeg=save_jpeg, save_pdf=save_pdf, save_svg=save_svg, dpi=dpi)
-
-    if display:
-        plt.show()
-
-    return fig
+    return True

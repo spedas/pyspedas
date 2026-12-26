@@ -170,15 +170,11 @@ or calling any pyspedas or matplotlib routines.
 
 .. autofunction:: pyspedas.ctime
 
-Non-time-series plots: orbits, field lines, and other 3-D vector data with tplotxy, tplotxy3
+Non-time-series plots with tplotxy and tplotxy3
 ----------------------------------------------------------------------------------------------
 
-PySPEDAS has the ability to generate certain kinds of non-time-series plots which involve projecting 3-D
-position or field data onto one or more of the coordinate system planes.  Examples include orbit plots, field line traces,
-or hodograms.
-
-The ``tplotxy`` routine projects one or more 3-d input variables onto one of the 2D coordinate system planes:
-xy, xz, or yz.
+Use ``tplotxy`` to plot one array against another or to project 3-D vectors
+onto the XY, XZ or YZ plane for orbit plots, field line traces and hodograms.
 
 The ``tplotxy3`` routine projects and plots the input data onto all three coordinate planes in a single figure.
 It also includes several features that are useful for orbit plots: once the initial figure is created,
@@ -192,6 +188,27 @@ boundary data and the Matplotlib figure object to a helper routine to add the ne
 .. autofunction:: pyspedas.tplotxy3_add_mpause
 
 .. autofunction:: pyspedas.tplotxy3_add_neutral_sheet
+
+Plotting power against frequency
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+Pass two 1-D arrays directly as ``x`` and ``y`` to keep the frequency values
+in Hz. For a spectrogram with time-dependent frequency bins, use the
+same row from the frequency and power arrays.
+
+.. code-block:: python
+
+    import numpy as np
+    from pyspedas import tplotxy
+
+    frequency = np.geomspace(1, 4000, 32)
+    power = 0.01 / frequency**2
+    fig = tplotxy(
+        x=frequency, y=power, xlog=True, ylog=True,
+        xlabel="Frequency (Hz)", ylabel="PSD (nT²/Hz)",
+        hrange=(1, 4000), vrange=(1e-10, 1),
+        grid=True, grid_properties={"which": "both", "linestyle": "--", "alpha": 0.4},
+    )
 
 Changing projection ranges after plotting
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
