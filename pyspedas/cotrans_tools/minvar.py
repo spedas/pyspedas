@@ -9,7 +9,8 @@ def minvar(data):
     Parameters
     -----------
     data:
-        Vxyz, an (npoints, ndim) array of data(ie Nx3)
+        Vxyz, an (npoints, ndim) array of data(ie Nx3). Records with a NaN in any
+        component are left out when computing the variances.
 
     Returns
     -------
@@ -28,12 +29,15 @@ def minvar(data):
 
     #  Min var starts here
     # data must be Nx3
-    vecavg = np.nanmean(np.nan_to_num(data, nan=0.0), axis=0)
+    # Leave out records with missing components, rather than counting them as zeros
+    good = data[~np.isnan(data).any(axis=1)]
 
     mvamat = np.zeros((3, 3))
-    for i in range(3):
-        for j in range(3):
-            mvamat[i, j] = np.nanmean(np.nan_to_num(data[:, i] * data[:, j], nan=0.0)) - vecavg[i] * vecavg[j]
+    if len(good) > 0:
+        vecavg = np.mean(good, axis=0)
+        for i in range(3):
+            for j in range(3):
+                mvamat[i, j] = np.mean(good[:, i] * good[:, j]) - vecavg[i] * vecavg[j]
 
     # Calculate eigenvalues and eigenvectors
     w, v = np.linalg.eigh(mvamat, UPLO='U')
