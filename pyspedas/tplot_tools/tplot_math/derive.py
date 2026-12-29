@@ -32,13 +32,13 @@ def derive(tvar,newname=None):
 
     """
 
-    a = pyspedas.tplot_tools.data_quants[tvar].differentiate('time')
+    a = pyspedas.tplot_tools.data_quants[tvar].differentiate('time', datetime_unit='s')
     if newname is None:
         a.name = tvar
         a.attrs = copy.deepcopy(pyspedas.tplot_tools.data_quants[tvar].attrs)
         pyspedas.tplot_tools.data_quants[tvar] = a
     else:
-        data = {'x':a.coords['time'], 'y':a.values * 1e09}  # Internal time in units of nanoseconds
+        data = {'x':a.coords['time'], 'y':a.values}
         for coord in a.coords:
             if coord != 'time' and coord != 'spec_bins':
                 data[coord] = a.coords[coord].values

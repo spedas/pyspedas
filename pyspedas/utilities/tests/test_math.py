@@ -3,7 +3,7 @@
 import unittest
 import math
 import numpy as np
-from numpy.testing import assert_array_equal
+from numpy.testing import assert_allclose, assert_array_equal
 from pyspedas import (
     clean_spikes,
     smooth,
@@ -18,6 +18,7 @@ from pyspedas import (
     del_data,
     crop,
     add_across,
+    avg_res_data,
     add,
     subtract,
     multiply,
@@ -29,6 +30,7 @@ from pyspedas import (
     spec_mult,
     data_exists,
     time_float,
+    tnames,
 )
 
 
@@ -229,6 +231,29 @@ class AnalysisTestCases(BaseTestCase):
         assert_array_equal(ddx_d, np.array([10.0, 10.0, 10.0, 10.0, 10.0]))
         dt = tres("v1")
         self.assertEqual(dt, 1.0)
+
+    def test_replace_input_variable(self):
+        """Without newname, the input variable is replaced by the result."""
+        times = [0.0, 1.0, 2.0, 3.0, 4.0, 5.0]
+        y = [2.0, 4.0, 6.0, 8.0, 10.0, 12.0]
+        for func, args, expected in (
+            (derive, (), np.full(6, 2.0)),
+            (avg_res_data, (2,), np.array([3.0, 7.0, 11.0])),
+        ):
+            with self.subTest(func=func.__name__):
+                del_data("*")
+                store_data("v", data={"x": times, "y": y})
+                func("v", *args)
+                func_t, func_d = get_data("v")
+                assert_allclose(func_d, expected)
+                self.assertEqual(len(func_t), len(expected))
+
+        with self.subTest(func="add_across"):
+            del_data("*")
+            store_data("v", data={"x": times, "y": [[1.0, 2.0, 3.0]] * 6})
+            add_across("v")
+            assert_allclose(np.squeeze(get_data("v").y), np.full(6, 6.0))
+            self.assertEqual(tnames(), ["v"])
 
     def test_divide_vector_by_scalar_tvar(self):
         del_data("*")

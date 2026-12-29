@@ -44,6 +44,9 @@ def add_across(tvar,column_range=None,newname=None):
 
     """
 
+    if newname is None:
+        newname = tvar
+
     # separate and add data
 
     if 'spec_bins' in pyspedas.tplot_tools.data_quants[tvar].coords:
