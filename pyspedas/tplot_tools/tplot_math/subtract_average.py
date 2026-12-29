@@ -60,7 +60,7 @@ def subtract_average(
         else:
             suffix = '-d'
 
-    if overwrite is not None:
+    if overwrite:
         n_names = old_names
     elif newname is None:
         n_names = [s + suffix for s in old_names]

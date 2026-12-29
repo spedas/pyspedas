@@ -55,7 +55,7 @@ def clean_spikes(names, nsmooth=10, thresh=0.3, sub_avg=False,
     if suffix is None:
         suffix = '-despike'
 
-    if overwrite is not None:
+    if overwrite:
         n_names = old_names
     elif newname is None:
         n_names = [s + suffix for s in old_names]

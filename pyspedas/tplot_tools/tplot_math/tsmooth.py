@@ -112,7 +112,7 @@ def tsmooth(names, width=10, median=None, preserve_nans=None,
     if suffix is None:
         suffix = '-s'
 
-    if overwrite is not None:
+    if overwrite:
         n_names = old_names
     elif newname is None:
         n_names = [s + suffix for s in old_names]

@@ -78,7 +78,7 @@ def yclip(
     if flag is None:
         flag = np.nan
 
-    if overwrite is not None:
+    if overwrite:
         n_names = old_names
     elif newname is None:
         n_names = [s + suffix for s in old_names]

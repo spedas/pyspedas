@@ -626,6 +626,33 @@ class TestAnalysisFunctions(unittest.TestCase):
         deriv_data(["test", "test-der"], newname="testtest2")
         self.assertTrue((d[1] == [2.0, 2.5, 5.0, 6.0, -7.0, -19.0]).all())
 
+    def test_overwrite_false_keeps_input(self):
+        """overwrite=False must not replace the input variable."""
+        calls = [
+            (subtract_average, {}, "test-d"),
+            (subtract_median, {}, "test-m"),
+            (tsmooth, {"width": 3}, "test-s"),
+            (clean_spikes, {}, "test-despike"),
+            (deriv_data, {}, "test-der"),
+            (yclip, {"ymin": 4.0, "ymax": 16.0}, "test-clip"),
+            (tdeflag, {"flag": 20.0}, "test-deflag"),
+        ]
+        for func, kwargs, outname in calls:
+            with self.subTest(func=func.__name__):
+                del_data("*")
+                store_data(
+                    "test",
+                    data={
+                        "x": [1.0, 2.0, 3.0, 4.0, 5.0, 6.0],
+                        "y": [3.0, 5.0, 8.0, 15.0, 20.0, 1.0],
+                    },
+                )
+                func("test", overwrite=False, **kwargs)
+                np.testing.assert_array_equal(
+                    get_data("test").y, [3.0, 5.0, 8.0, 15.0, 20.0, 1.0]
+                )
+                self.assertTrue(data_exists(outname))
+
     def test_tvectot(self):
         from pyspedas.projects.themis import state
         from pyspedas.tplot_tools import data_exists
