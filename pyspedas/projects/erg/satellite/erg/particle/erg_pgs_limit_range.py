@@ -55,7 +55,7 @@ def erg_pgs_limit_range(data_in, phi=None, theta=None, energy=None,
 
         # determine which bins intersect the specified range
         if phi_in[0] > phi_in[1]:
-            in_range = phi_min < phi_in[1] or phi_max > phi_in[0] or wrapped
+            in_range = (phi_min < phi_in[1]) | (phi_max > phi_in[0]) | wrapped
         else:
             in_range = ((phi_min < phi_in[1]) & (phi_max > phi_in[0]))\
                         | (wrapped & ((phi_min < phi_in[1]) | (phi_max > phi_in[0])))

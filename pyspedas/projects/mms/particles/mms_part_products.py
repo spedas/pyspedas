@@ -417,15 +417,10 @@ are the scientific products that should be used for analysis."""
         if subtract_bulk == True: 
             spd_pgs_v_shift(clean_data,vel_data[i,:])
 
-        # Apply phi, theta, & energy limits
-        if not fac_requested:
-            if energy is not None or theta is not None or phi is not None:
-                clean_data = spd_pgs_limit_range(clean_data, energy=energy, theta=theta, phi=phi)
-        else:
-            # Use pitch and gyro for theta and phi
-            if energy is not None or pitch is not None or gyro is not None:
-                clean_data = spd_pgs_limit_range(clean_data, energy=energy, theta=pitch, phi=gyro)
-
+        # Apply phi, theta, & energy limits in instrument coordinates. Pitch angle and
+        # gyrophase limits only make sense after the rotation to field-aligned
+        # coordinates, so they are applied to fac_data below.
+        clean_data = spd_pgs_limit_range(clean_data, energy=energy, theta=theta, phi=phi)
 
         # Build energy spectrogram
         if 'energy' in output:
