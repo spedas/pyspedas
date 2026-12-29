@@ -9,15 +9,18 @@ tetrahedral formation (e.g. MMS or Cluster).
 
 ### Magnetic Null Finding via First Order Taylor Expansion (find_magnetic_nulls_fote)
 
-This routine finds locations and toplogical properties of magnetic null points near a
-tetrahedral formation of spacecraft (e.g. MMS or Cluster)
+This routine finds locations and topological properties of magnetic null points near a
+tetrahedral formation of spacecraft (e.g. MMS or Cluster). The linear approximation
+can place a null far outside the formation. With positions in km, pass
+`max_bary_dist=100` to exclude nulls more than 100 km from the barycenter.
+Excluded samples stay on the time axis with NaN values.
 
 Example:
 ```python
 import pyspedas
 from pyspedas import tplot
 
-data = pyspedas.mms.fgm(probe=[1, 2, 3, 4], trange=['2015-09-19/07:40', '2015-09-19/07:45'], data_rate='srvy', time_clip=True, varformat='*_gse_*', get_fgm_ephemeris=True)
+data = pyspedas.projects.mms.fgm(probe=[1, 2, 3, 4], trange=['2015-09-19/07:40', '2015-09-19/07:45'], data_rate='srvy', time_clip=True, varformat='*_gse_*', get_fgm_ephemeris=True)
 fields = ['mms'+prb+'_fgm_b_gse_srvy_l2' for prb in ['1', '2', '3', '4']]
 positions = ['mms'+prb+'_fgm_r_gse_srvy_l2' for prb in ['1', '2', '3', '4']]
 null_vars = pyspedas.find_magnetic_nulls_fote(fields=fields, positions=positions, smooth_fields=True,smooth_npts=10,smooth_median=True)

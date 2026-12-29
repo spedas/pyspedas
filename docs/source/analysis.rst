@@ -144,6 +144,12 @@ field gradients in each field component along the X, Y, and Z directions (in oth
 This information is sufficient to find the location of magnetic null points (where all three field components
 are zero), and infer the topology of the magnetic field at the null point.
 
+The linear field approximation becomes less reliable far from the spacecraft.
+Use ``max_bary_dist`` to limit the distance from the tetrahedron's barycenter.
+For example, with positions in km, ``max_bary_dist=100`` retains nulls up to
+100 km away. Choose the limit based on the spacecraft separation. Rejected
+samples keep their timestamps and have NaN values, leaving gaps in the plot.
+
 .. autofunction:: pyspedas.find_magnetic_nulls_fote
 
 .. autofunction:: pyspedas.classify_null_type

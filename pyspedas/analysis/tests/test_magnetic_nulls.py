@@ -18,6 +18,70 @@ if not os.path.exists(save_dir):
 validation_dir = CONFIG["testing"]["validation_dir"]
 
 
+class NullDistanceTestCases(unittest.TestCase):
+    def setUp(self):
+        self.addCleanup(pyspedas.del_data, "*")
+        # Translate the tetrahedron so the barycenter is far from the origin.
+        center = np.array([100., 20., -10.])
+        self.probes = center + np.array([[1, 1, 1], [1, -1, -1], [-1, 1, -1], [-1, -1, 1]])
+        self.nulls = center + np.array([[1, 0, 0], [6, 8, 0], [3, 4, 0]])
+        # FOTE clips both endpoints before interpolating the four time series.
+        times = np.arange(5, dtype=float)
+        nulls = self.nulls[[0, 0, 1, 2, 2]]
+        self.positions = [f"pos{i}" for i in range(4)]
+        self.fields = [f"field{i}" for i in range(4)]
+        for i, probe in enumerate(self.probes):
+            # B = (x, x+y, -2z) relative to the null has zero divergence and nonzero curl.
+            x, y, z = (probe - nulls).T
+            field = np.column_stack((x, x + y, -2 * z))
+            pyspedas.store_data(self.positions[i], data={"x": times, "y": np.tile(probe, (len(times), 1))})
+            pyspedas.set_units(self.positions[i], "km")
+            pyspedas.store_data(self.fields[i], data={"x": times, "y": field})
+
+    def test_null_distances_in_position_units(self):
+        distances = np.linalg.norm(self.probes - self.nulls[:, None, :], axis=2)
+        for scale in (1., 1000.):
+            with self.subTest(scale_factor=scale):
+                pyspedas.find_magnetic_nulls_fote(
+                    self.positions, self.fields, smooth_fields=False, scale_factor=scale
+                )
+                np.testing.assert_allclose(get_data("null_pos").y, self.nulls)
+                np.testing.assert_allclose(get_data("null_bary_dist").y, [1, 10, 5])
+                np.testing.assert_allclose(get_data("null_sc_distances").y, distances)
+
+    def test_max_bary_dist(self):
+        names = pyspedas.find_magnetic_nulls_fote(
+            self.positions, self.fields, smooth_fields=False, scale_factor=1000., max_bary_dist=5.
+        )
+        # The null at the limit is retained, and the gap is preserved in every output.
+        np.testing.assert_allclose(get_data("null_bary_dist").y, [1, np.nan, 5])
+        for name in names + ["null_eta", "null_xi"]:
+            data = get_data(name)
+            np.testing.assert_array_equal(data.times, [1, 2, 3])
+            self.assertTrue(np.isnan(data.y[1]).all(), name)
+            self.assertTrue(np.isfinite(data.y[[0, 2]]).all(), name)
+        np.testing.assert_array_equal(get_data("null_type4").times, [1, 3])
+
+    def test_no_nulls_within_limit(self):
+        # Repeating the calculation with a stricter limit must also update the plot.
+        pyspedas.find_magnetic_nulls_fote(self.positions, self.fields, smooth_fields=False)
+        self.assertEqual(pyspedas.count_traces("null_bary_dist_types"), 2)
+        pyspedas.store_data("null_type3", data={"x": [1, 2], "y": [6, 7]})
+        names = pyspedas.find_magnetic_nulls_fote(
+            self.positions, self.fields, smooth_fields=False, max_bary_dist=0.
+        )
+        for name in names:
+            self.assertTrue(np.isnan(get_data(name).y).all(), name)
+        self.assertEqual(pyspedas.count_traces("null_bary_dist_types"), 1)
+        self.assertFalse(pyspedas.data_exists("null_type4"))
+        np.testing.assert_array_equal(get_data("null_type3").y, [6, 7])
+
+    def test_invalid_max_bary_dist(self):
+        for limit in (-1., np.inf, np.nan):
+            with self.subTest(limit=limit), self.assertRaisesRegex(ValueError, "max_bary_dist"):
+                pyspedas.find_magnetic_nulls_fote(self.positions, self.fields, max_bary_dist=limit)
+
+
 class MagNullTestCases(unittest.TestCase):
 
     def test_null_classification_x(self):
