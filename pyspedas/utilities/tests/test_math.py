@@ -26,6 +26,8 @@ from pyspedas import (
     derive,
     tres,
     tpwrspc,
+    pwrspc,
+    dpwrspc,
     pwr_spec,
     spec_mult,
     data_exists,
@@ -274,6 +276,31 @@ class AnalysisTestCases(BaseTestCase):
         updated_t, updated_d = get_data("vector")
         assert_array_equal(updated_t, np.array(times))
         assert_array_equal(updated_d, vector / scalar[:, np.newaxis])
+
+    def test_pwrspc_nyquist(self):
+        """The last frequency holds the Nyquist power, not that of the slowest wave."""
+        n = 1440
+        time = np.arange(n) * 60.0
+        slow = 10.0 * np.sin(2 * np.pi * np.arange(n) / n)  # mean square 50
+        fast = 2.0 * (-1.0) ** np.arange(n)  # Nyquist frequency, mean square 4
+        freq, power = pwrspc(
+            time, slow + fast, noline=True, nohanning=True, bin=1, notperhz=True
+        )
+        self.assertAlmostEqual(freq[-1], 1 / 120.0)
+        self.assertAlmostEqual(power[0], 50.0)
+        self.assertAlmostEqual(power[-1], 4.0)
+        self.assertAlmostEqual(power.sum(), np.mean((slow + fast) ** 2))
+
+        # With the default settings, pwrspc agrees with dpwrspc
+        freq, power = pwrspc(time, slow + fast)
+        _, dfreq, dpower = dpwrspc(
+            np.arange(n + 1) * 60.0,
+            np.append(slow + fast, 0.0),
+            nboxpoints=n,
+            nshiftpoints=n // 2,
+        )
+        assert_allclose(freq, dfreq[0])
+        assert_allclose(power, dpower[0], atol=1e-6)
 
     def test_tplot_spectools(self):
         del_data("*")

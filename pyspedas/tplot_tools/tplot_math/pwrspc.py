@@ -96,7 +96,7 @@ def pwrspc(time, quantity, noline=False, nohanning=False, bin=3, notperhz=False)
     pwr = np.zeros(nt // 2 + 1)
     pwr[0] = xs2[0] / dbign**2
     pwr[1 : nt // 2] = (xs2[1 : nt // 2] + xs2[nt : nt // 2 : -1]) / dbign**2
-    pwr[-1] = xs2[-1] / dbign**2
+    pwr[-1] = xs2[nt // 2] / dbign**2
 
     if not nohanning:
         wss = dbign * np.sum(window**2)
