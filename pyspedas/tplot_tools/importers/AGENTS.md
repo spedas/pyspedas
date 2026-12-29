@@ -48,6 +48,8 @@ Readers that turn data files into tplot variables. Mission loaders call the file
 5. Arrays from all files are concatenated per variable, then `store_data()` is called with
    `attrs['CDF']` (`VATT`, `GATT`, `FILENAME`, `LABELS`) and `attrs['data_att']` (`units`,
    `depend_N_units`, `coord_sys` from a `COORDINATE_SYSTEM` attribute).
+   Lists from `UNITS` or `UNIT_PTR` go into `data_att['component_units']` as well.
+   Mixed units produce a warning once per output name within a call.
 6. Plot options from attributes: `DISPLAY_TYPE` spectrogram sets `spec`, `SCALETYP` log sets
    `ylog` or `zlog`, `LABLAXIS` sets `ytitle`, `UNITS` sets `ysubtitle` (or `ztitle` for spectra).
 7. Returns the list of names. `notplot=True` returns a dict of arrays instead, and

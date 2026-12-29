@@ -12,7 +12,6 @@ import logging
 import pyspedas
 from pyspedas.tplot_tools import store_data, get_data
 import numpy as np
-import logging
 
 def split_vec(
         tvar,
@@ -24,7 +23,8 @@ def split_vec(
 ):
     """
     Splits up 2D data into many 1D tplot variables. Takes a stored tplot vector like Vp
-    and stores tplot variables Vp_x, Vp_y, Vp_z
+    and stores tplot variables Vp_x, Vp_y, Vp_z. Each output inherits
+    its own unit when the input specifies one unit per component.
 
     Parameters
     ----------
@@ -127,7 +127,7 @@ def split_vec(
     if columns == 'all':
         columns = range(vec_length)
 
-    v_idx = 0
+    units = pyspedas.get_units(tvar, per_component=True)
     for i in columns:
         # if not a list
         if isinstance(i, list):
@@ -141,9 +141,9 @@ def split_vec(
         created_variables = created_variables + [split_name]
 
         if has_v and time_varying_v:
-            data_for_tplot = {'x': time, 'y': data[:, split_col].squeeze(), 'v': combined_v[:,v_idx]}
+            data_for_tplot = {'x': time, 'y': data[:, split_col].squeeze(), 'v': combined_v[:,i]}
         elif has_v and not time_varying_v:
-            data_for_tplot = {'x': time, 'y': data[:, split_col].squeeze(), 'v': np.array([combined_v[v_idx]])}
+            data_for_tplot = {'x': time, 'y': data[:, split_col].squeeze(), 'v': np.array([combined_v[i]])}
         else:
             data_for_tplot = {'x': time, 'y': data[:, split_col].squeeze()}
 
@@ -165,11 +165,12 @@ def split_vec(
                 attrs['plot_options']['yaxis_opt'] = {}
             attrs['plot_options']['yaxis_opt']['legend_names'] = []
 
-            if v_idx < len(labels):
-                attrs['plot_options']['yaxis_opt']['legend_names'].append(labels[v_idx])
+            if i < len(labels):
+                attrs['plot_options']['yaxis_opt']['legend_names'].append(labels[i])
 
         if not store_data(split_name, data=data_for_tplot, attr_dict=attrs):
             raise Exception(f"Failed to store {split_name} in pyspedas.")
-        v_idx += 1
+        if isinstance(units, list) and len(units) == vec_length:
+            pyspedas.set_units(split_name, units[i])
 
     return created_variables
