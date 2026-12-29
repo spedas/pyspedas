@@ -632,7 +632,7 @@ class TestAnalysisFunctions(unittest.TestCase):
             (subtract_average, {}, "test-d"),
             (subtract_median, {}, "test-m"),
             (tsmooth, {"width": 3}, "test-s"),
-            (clean_spikes, {}, "test-despike"),
+            (clean_spikes, {"nsmooth": 3}, "test-despike"),
             (deriv_data, {}, "test-der"),
             (yclip, {"ymin": 4.0, "ymax": 16.0}, "test-clip"),
             (tdeflag, {"flag": 20.0}, "test-deflag"),
@@ -652,6 +652,10 @@ class TestAnalysisFunctions(unittest.TestCase):
                     get_data("test").y, [3.0, 5.0, 8.0, 15.0, 20.0, 1.0]
                 )
                 self.assertTrue(data_exists(outname))
+                if func is clean_spikes:
+                    np.testing.assert_array_equal(
+                        get_data(outname).y, [3.0, 5.0, 8.0, 15.0, np.nan, 1.0]
+                    )
 
     def test_tvectot(self):
         from pyspedas.projects.themis import state
