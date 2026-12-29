@@ -19,6 +19,23 @@ def span_file_stem(datatype, level):
     return 'psp_swp_' + re.sub(r'^(sp[abei]_sf[0-9a-z]+)_(?:l\d_)?', rf'\1_{level}_', datatype)
 
 
+def epihi_file_stem(datatype, level):
+    """
+    Return the EPI-Hi file name on SPDF, up to the date, for a datatype.
+
+    File names give the time resolution in seconds: files for 'let1_rates1h' start
+    with 'psp_isois-epihi_l2-let1-rates3600'. Files for 'merged_rates1s' start with
+    'psp_isois-epihi_l2-second-rates'.
+    """
+    if datatype == 'merged_rates1s':
+        product = 'second-rates'
+    else:
+        unit_seconds = {'s': 1, 'min': 60, 'h': 3600}
+        product = re.sub(r'_rates(\d+)(s|min|h)$',
+                         lambda m: f'-rates{int(m[1]) * unit_seconds[m[2]]}', datatype)
+    return 'psp_isois-epihi_' + level + '-' + product
+
+
 def load(trange=['2018-11-5', '2018-11-6'],
          instrument='fields',
          datatype='mag_RTN',
@@ -303,10 +320,10 @@ def load(trange=['2018-11-5', '2018-11-6'],
             pathformat = 'sweap/spi/' + level + '/' + datatype + '/%Y/%m/psp_swp_' + datatype + '*_%Y%m%d_v0?.cdf'
     elif instrument == 'epihi':
         prefix = user_prefix + 'psp_epihi_'
-        pathformat = 'isois/epihi/' + level + '/' + datatype + '/%Y/psp_isois-epihi_' + level + '*_%Y%m%d_' + cdf_version + '.cdf'
+        pathformat = 'isois/epihi/' + level + '/' + datatype + '/%Y/' + epihi_file_stem(datatype, level) + '_%Y%m%d_' + cdf_version + '.cdf'
     elif instrument == 'epilo':
         prefix = user_prefix + 'psp_epilo_'
-        pathformat = 'isois/epilo/' + level + '/' + datatype + '/%Y/psp_isois-epilo_' + level + '*_%Y%m%d_' + cdf_version + '.cdf'
+        pathformat = 'isois/epilo/' + level + '/' + datatype + '/%Y/psp_isois-epilo_' + level + '-' + datatype + '_%Y%m%d_' + cdf_version + '.cdf'
     elif instrument == 'epi':
         prefix = user_prefix + 'psp_isois_'
         pathformat = 'isois/merged/' + level + '/' + datatype + '/%Y/psp_isois_' + level + '-' + datatype + '_%Y%m%d_' + cdf_version + '.cdf'
