@@ -4,7 +4,7 @@ import unittest
 import os
 import copy
 import logging
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 import numpy as np
 from numpy.testing import assert_allclose
 import importlib
@@ -977,6 +977,37 @@ class TestAnalysisFunctions(unittest.TestCase):
         )
         result = get_data("interp_result")
         self.assertTrue((result.y >= 0.0).all())
+
+    def test_neutral_sheet_fairfield(self):
+        """The Fairfield (1980) neutral sheet depends on Y, not on X"""
+        times = np.array([time_float("2018-06-21/16:00:00")] * 5)
+        pos = np.array(
+            [
+                [-15.0, 0.0, 1.0],
+                [-60.0, 0.0, 1.0],
+                [-15.0, 10.0, 1.0],
+                [-15.0, -10.0, 1.0],
+                [-15.0, 25.0, 1.0],
+            ]
+        )
+        tilt = 0.5
+        h0, y0, d = 10.5, 22.5, 14.0
+        flank = (h0 + d) * np.sqrt(1 - 10.0**2 / y0**2) - d
+        expected = np.array([h0, h0, flank, flank, -d]) * np.sin(tilt)
+
+        # Use a fixed dipole tilt: importing geopack downloads the IGRF coefficients
+        geopack = Mock()
+        geopack.geopack.recalc.return_value = tilt
+        modules = {"geopack": geopack, "geopack.geopack": geopack.geopack}
+        with patch.dict("sys.modules", modules):
+            z_ns = pyspedas.neutral_sheet(times, pos, model="fairfield")
+            sc2ns = pyspedas.neutral_sheet(times, pos, model="fairfield", sc2NS=True)
+            # The den_fairfield model uses the Fairfield model beyond 10 Re
+            z_ns_den = pyspedas.neutral_sheet(times, pos, model="den_fairfield")
+
+        assert_allclose(z_ns, expected)
+        assert_allclose(sc2ns, pos[:, 2] - expected)
+        assert_allclose(z_ns_den, expected)
 
 
 if __name__ == "__main__":

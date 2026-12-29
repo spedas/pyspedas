@@ -370,13 +370,13 @@ def fairfield_ns_model(time, gsm_pos, sc2NS=False):
         tilt[i] = geopack_recalc(time_double(time[i]))
 
     # calculate the position of the neutral sheet along z axis
-    y_ge_y0 = np.argwhere(np.abs(gsm_pos[:, 0]) >= y0).flatten()
-    y_lt_y0 = np.argwhere(np.abs(gsm_pos[:, 0]) < y0).flatten()
+    y_ge_y0 = np.argwhere(np.abs(gsm_pos[:, 1]) >= y0).flatten()
+    y_lt_y0 = np.argwhere(np.abs(gsm_pos[:, 1]) < y0).flatten()
     if len(y_ge_y0) > 0:
         dz2NS[y_ge_y0] = -d * np.sin(tilt[y_ge_y0])
     if len(y_lt_y0) > 0:
         dz2NS[y_lt_y0] = (
-            (h0 + d) * np.sqrt(1 - gsm_pos[y_lt_y0, 0] ** 2 / y0**2) - d
+            (h0 + d) * np.sqrt(1 - gsm_pos[y_lt_y0, 1] ** 2 / y0**2) - d
         ) * np.sin(tilt[y_lt_y0])
 
     if not sc2NS:
