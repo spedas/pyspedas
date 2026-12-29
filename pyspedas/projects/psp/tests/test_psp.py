@@ -1,7 +1,7 @@
 import os
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 import numpy as np
 from pyspedas.projects.psp.config import CONFIG
 from pyspedas.tplot_tools import data_exists
@@ -267,6 +267,69 @@ class LoadTestCases(unittest.TestCase):
             'spa_sf1_32e': 'spa_sf1_l2_32e',
             'spb_sf1_32e': 'spb_sf1_l2_32e',
         })
+
+    def _check_epi_files(self, loader, products):
+        """
+        Put two versions of two days of every product in a local data tree laid out
+        like SPDF, then check that a request returns only files of its datatype, with
+        no_update=True and from a mocked SPDF listing.
+        """
+        instrument = loader.__name__
+        days = ['20240101', '20240102']
+
+        def names(datatype, versions):
+            return [f'psp_isois-{instrument}_l2-{products[datatype]}_{day}_{version}.cdf'
+                    for day in days for version in versions]
+
+        def listing(url, **kwargs):
+            datatype = url.split('/')[-3]
+            return Mock(status_code=200, text=''.join(
+                f'<a href="{name}">{name}</a>' for name in names(datatype, ['v26', 'v27'])))
+
+        with tempfile.TemporaryDirectory() as data_dir, \
+                patch.dict(CONFIG, {'local_data_dir': data_dir, 'no_download': False}), \
+                patch('pyspedas.utilities.download.sleep'), \
+                patch('pyspedas.utilities.download.configure_retry_session') as session, \
+                patch('pyspedas.utilities.download.download_file', side_effect=lambda **args: args['filename']):
+            session.return_value.get.side_effect = listing
+            folders = {datatype: os.path.join(data_dir, 'isois', instrument, 'l2', datatype, '2024')
+                       for datatype in products}
+            for datatype, folder in folders.items():
+                os.makedirs(folder)
+                for name in names(datatype, ['v26', 'v27']):
+                    open(os.path.join(folder, name), 'w').close()
+
+            def request(datatype, **kwargs):
+                return loader(trange=['2024-01-01', '2024-01-03'], datatype=datatype, level='l2',
+                              downloadonly=True, **kwargs)
+
+            for datatype, folder in folders.items():
+                for no_update in (True, False):
+                    for version, expected in ((None, 'v27'), ('v26', 'v26')):
+                        with self.subTest(datatype=datatype, no_update=no_update, version=version):
+                            files = request(datatype, no_update=no_update, version=version)
+                            self.assertEqual([os.path.normpath(file) for file in files],
+                                             [os.path.join(folder, name) for name in names(datatype, [expected])])
+
+            # A product that is not in the local data must not be replaced by another one
+            for datatype, folder in folders.items():
+                with self.subTest(datatype=datatype, local_files='missing'):
+                    os.rename(folder, data_dir + '_moved')
+                    try:
+                        self.assertEqual(request(datatype, no_update=True), [])
+                    finally:
+                        os.rename(data_dir + '_moved', folder)
+
+    def test_epihi_selects_datatype(self):
+        # Issue 1634: requests for het, let1 and let2 rates returned the merged_rates1s file
+        products = {'merged_rates1s': 'second-rates'}
+        for telescope in ('het', 'let1', 'let2'):
+            for resolution, seconds in (('10s', 10), ('1min', 60), ('5min', 300), ('1h', 3600)):
+                products[f'{telescope}_rates{resolution}'] = f'{telescope}-rates{seconds}'
+        self._check_epi_files(pyspedas.projects.psp.epihi, products)
+
+    def test_epilo_selects_datatype(self):
+        self._check_epi_files(pyspedas.projects.psp.epilo, {'ic': 'ic', 'pe': 'pe'})
 
     def test_load_epihi_data(self):
         epihi_vars = pyspedas.projects.psp.epihi(trange=['2018-11-5', '2018-11-5/06:00'], datatype='let1_rates1h', level='l2')
