@@ -129,6 +129,30 @@ class TestMinvar(unittest.TestCase):
         # Compare totals
         self.assertTrue(np.sum(total1 - total2) < self.tol)
 
+    def test_minvar_nan_records(self):
+        """Records with NaNs should be left out, not counted as zeros"""
+        rng = np.random.default_rng(seed=31415)
+        # Variances are small compared to the average, as in most magnetic field data
+        data = rng.normal(size=(200, 3)) * [5.0, 2.0, 0.5] + [30.0, 10.0, 20.0]
+        gaps = data.copy()
+        gaps[20:30, :] = np.nan
+        gaps[50, 1] = np.nan  # only one component missing
+        bad = np.isnan(gaps).any(axis=1)
+
+        vrot, v, w = minvar(gaps)
+        vrot_expected, v_expected, w_expected = minvar(data[~bad])
+        np.testing.assert_allclose(v, v_expected, atol=self.tol)
+        np.testing.assert_allclose(w, w_expected, atol=self.tol)
+        np.testing.assert_allclose(vrot[~bad], vrot_expected, atol=self.tol)
+        # Gaps are still gaps in the rotated data
+        self.assertTrue(np.isnan(vrot[bad]).all())
+
+    def test_minvar_all_nan(self):
+        """No valid records: zero variances and a finite rotation matrix"""
+        vrot, v, w = minvar(np.full((5, 3), np.nan))
+        np.testing.assert_array_equal(w, np.zeros(3))
+        self.assertTrue(np.isfinite(v).all())
+
     def test_minvar_code_coverage(self):
         """Test to cover the code from IDL"""
         data = np.array([[0, 0, 1], [0, 0, 1]])
