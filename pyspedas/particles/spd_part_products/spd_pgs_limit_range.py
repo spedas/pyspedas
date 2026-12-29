@@ -10,7 +10,8 @@ def spd_pgs_limit_range(data, phi=None, theta=None, energy=None):
             Particle data structure
 
         phi: np.ndarray
-            Minimum and maximum values for phi
+            Minimum and maximum values for phi. If the first value is larger
+            than the second, the range wraps through 0/360, e.g., [315, 45]
 
         theta: np.ndarray
             Minimum and maximum values for theta
@@ -32,7 +33,7 @@ def spd_pgs_limit_range(data, phi=None, theta=None, energy=None):
     if phi is not None:
         # get min/max phi values for all bins
         phi_min = data['phi'] - 0.5*data['dphi']
-        phi_max = data['phi'] + 0.5*data['dphi'] % 360
+        phi_max = (data['phi'] + 0.5*data['dphi']) % 360
 
         # wrap negative values
         phi_min[phi_min < 0.0] += 360
@@ -46,7 +47,7 @@ def spd_pgs_limit_range(data, phi=None, theta=None, energy=None):
 
         # determine which bins intersect the specified range
         if phi[0] > phi[1]:
-            in_range = phi_min < phi[1] or phi_max > phi[0] or wrapped
+            in_range = (phi_min < phi[1]) | (phi_max > phi[0]) | wrapped
         else:
             in_range = ((phi_min < phi[1]) & (phi_max > phi[0])) | (wrapped & ((phi_min < phi[1]) | (phi_max > phi[0])))
 

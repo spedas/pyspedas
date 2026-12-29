@@ -280,5 +280,26 @@ class PGSTests(unittest.TestCase):
         delta = np.max(np.abs(data1.y - data0.y))
         self.assertTrue(delta > 0.0)
 
+    def test_pitch_angle_limits_match_unlimited(self):
+        # Regression test: pitch angle limits were also applied to the instrument elevation
+        # angles, before the rotation to field-aligned coordinates.  This removed bins with
+        # valid pitch angles, and everything for ranges above 90 degrees.
+        trange = ['2023-10-20/08:15:00', '2023-10-20/08:15:05']
+        kwargs = {'trange': trange, 'data_rate': 'fast', 'probe': 1, 'species': 'e'}
+        mms_part_getspec(output='pa', **kwargs)
+        full = get_data('mms1_des_dist_fast_pa')
+
+        for limits in [[0, 30], [60, 120], [150, 180]]:
+            with self.subTest(pitch=limits):
+                mms_part_getspec(output='pa energy', pitch=limits, suffix='_limited', **kwargs)
+                limited = get_data('mms1_des_dist_fast_pa_limited')
+                # Bins completely inside the limits should not be affected by them
+                pa = full.v[0] if full.v.ndim == 2 else full.v
+                inside = (pa > limits[0] + 5.7) & (pa < limits[1] - 5.7)
+                self.assertTrue(inside.any())
+                np.testing.assert_allclose(limited.y[:, inside], full.y[:, inside])
+                energy = get_data('mms1_des_dist_fast_fac_energy_limited')
+                self.assertTrue(np.isfinite(energy.y).all())
+
 if __name__ == '__main__':
     unittest.main()
