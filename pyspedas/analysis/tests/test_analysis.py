@@ -759,6 +759,29 @@ class TestAnalysisFunctions(unittest.TestCase):
         tsmooth(["test", "test-s"], newname="testtest2")
         self.assertTrue(d[1].tolist() == [3.0, 5.0, 8.0, 15.0, 20.0, 1.0])
 
+    def test_smooth_preserve_nans(self):
+        """preserve_nans=False must replace NaNs like None does, not keep them."""
+        data = [1.0, 2.0, np.nan, 4.0, 5.0]
+        replaced = [1.0, 1.0, 2.0, 3.0, 5.0]
+        preserved = [1.0, 1.0, np.nan, 3.0, 5.0]
+        for flag, expected in [(None, replaced), (False, replaced), (True, preserved)]:
+            for values in [data, np.array(data)]:
+                with self.subTest(preserve_nans=flag, type=type(values).__name__):
+                    result = smooth(values, width=3, preserve_nans=flag)
+                    np.testing.assert_allclose(result, expected)
+
+    def test_tsmooth_preserve_nans(self):
+        """tsmooth must handle preserve_nans the same way smooth does."""
+        data = [1.0, 2.0, np.nan, 4.0, 5.0]
+        replaced = [1.0, 1.0, 2.0, 3.0, 5.0]
+        preserved = [1.0, 1.0, np.nan, 3.0, 5.0]
+        for flag, expected in [(None, replaced), (False, replaced), (True, preserved)]:
+            for values in [data, np.array(data)]:
+                with self.subTest(preserve_nans=flag, type=type(values).__name__):
+                    store_data("nans", data={"x": [1, 2, 3, 4, 5], "y": values})
+                    tsmooth("nans", width=3, preserve_nans=flag)
+                    np.testing.assert_allclose(get_data("nans-s").y, expected)
+
     def test_tinterpol(self):
         """Test tinterpol."""
         tinterpol("aaabbbccc", "test")  # Test non-existent name

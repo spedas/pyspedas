@@ -27,7 +27,8 @@ def smooth(data, width=10, preserve_nans=None):
     width : float, optional
         Data window to use for smoothing. The default is 10.
     preserve_nans : bool, optional
-        If None, then replace NaNs. The default is None.
+        If True, keep NaNs at their original positions. If False or None,
+        NaNs may be replaced by smoothed values. The default is None.
 
     Returns
     -------
@@ -50,7 +51,7 @@ def smooth(data, width=10, preserve_nans=None):
 
     for i, d in enumerate(data):
         if (i >= (width-1)/2) and (i <= N-(width+1)/2):
-            if (preserve_nans is not None) and np.isnan(data[i]):
+            if preserve_nans and np.isnan(data[i]):
                 continue
             tsum = 0
             count = 0
@@ -78,7 +79,8 @@ def tsmooth(names, width=10, median=None, preserve_nans=None,
     median: bool, optional
         Apply the median as well. The default is None.
     preserve_nans: bool, optional
-        If None, then replace NaNs. The default is None.
+        If True, keep NaNs at their original positions. If False or None,
+        NaNs may be replaced by smoothed values. The default is None.
     newname: str/list of str, optional
         List of new names for tplot variables.
         If not given, then a suffix is applied. 
