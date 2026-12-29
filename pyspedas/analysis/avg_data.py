@@ -12,7 +12,7 @@ from pyspedas.tplot_tools import store_data, get_data, tnames, time_double
 
 
 def avg_data(names, trange=None, res=None, width=None,
-             newname=None, suffix=None, overwrite=False):
+             newname=None, suffix=None, overwrite=False, median=False):
     """
     Get a new tplot variable with averaged data.
 
@@ -28,7 +28,11 @@ def avg_data(names, trange=None, res=None, width=None,
         It can be less than 1 sec.
         Default is 60 sec.
     width: int, optional
-        Number of values for the averaging window.
+        Number of consecutive samples per averaging window. The timestamp
+        of each complete window is the mean of its sample times, or the
+        median if median=True. Samples with NaN data still contribute
+        their timestamps. Windows may span gaps in the data.
+        Use res for fixed-duration windows.
         If res is set, then width is ignored.
     newname: str/list of str, optional
         List of new names for tplot variables.
@@ -39,6 +43,11 @@ def avg_data(names, trange=None, res=None, width=None,
     overwrite: bool, optional
         Replace the existing tplot name.
         Default is False.
+    median: bool, optional
+        Use the median instead of the arithmetic mean for data values and
+        time-dependent coordinates, ignoring NaNs. For width windows this
+        also selects the median sample time. Fixed-duration res bins keep
+        their midpoint timestamps. Default is False.
 
     Returns
     -------
@@ -47,6 +56,7 @@ def avg_data(names, trange=None, res=None, width=None,
 
     """
 
+    reduce_bin = np.nanmedian if median else np.nanmean
     old_names = tnames(names)
 
     if res is None and width is None:
@@ -123,7 +133,8 @@ def avg_data(names, trange=None, res=None, width=None,
             time_end = time[-1]
 
         # Check for empty set
-        count_in_range = len(time[(time >= time_start) & (time <= time_end)])
+        in_range = (time >= time_start) & (time <= time_end)
+        count_in_range = np.count_nonzero(in_range)
         if time_end <= time_start or count_in_range < 2:
             logging.error('avg_data: No time values in provided time range.')
             continue
@@ -137,11 +148,11 @@ def avg_data(names, trange=None, res=None, width=None,
             bin_count = int(time_duration / dt)
             ind = np.floor((time - time_start) / dt)
         else:
-            # Given the width, compute bins
-            bins = np.arange(count_in_range)
-            ind = np.floor(bins / width)
-            bin_count = int(count_in_range / width)
-            dt = time_duration / bin_count
+            if width <= 0 or int(width) != width:
+                logging.error('avg_data: width must be a positive integer.')
+                continue
+            width = int(width)
+            bin_count = count_in_range // width
 
         if bin_count < 2:
             msg = 'avg_data: too few bins. Bins=' + str(bin_count) \
@@ -149,36 +160,39 @@ def avg_data(names, trange=None, res=None, width=None,
             logging.error(msg)
             continue
 
-        # Split time into bins
-        mdt = (time_end - time_start) / dt
-        if (mdt - int(mdt) >= 0.5):
-            max_ind = np.ceil(mdt)
+        if res is None:
+            # Use the same sample indices for the timestamps, data and energies.
+            # Drop any incomplete final window.
+            indices = np.flatnonzero(in_range)[:bin_count * width]
+            windows = indices.reshape(bin_count, width)
+            new_times = reduce_bin(time[windows], axis=1)
+            max_ind = bin_count
         else:
-            max_ind = np.floor(mdt)
-        w1 = np.asarray(ind < 0).nonzero()
-        ind[w1] = -1
-        w2 = np.asarray(ind >= max_ind).nonzero()
-        ind[w2] = -1
-
-        # Find new times
-        mx = np.max(ind) + 1
-        new_times = (np.arange(mx) + 0.5) * dt + time_start
+            # Round the number of time bins to the nearest integer.
+            mdt = time_duration / dt
+            if mdt - int(mdt) >= 0.5:
+                max_ind = np.ceil(mdt)
+            else:
+                max_ind = np.floor(mdt)
+            ind[(ind < 0) | (ind >= max_ind)] = -1
+            mx = np.max(ind) + 1
+            new_times = (np.arange(mx) + 0.5) * dt + time_start
 
         # Find new data
         new_data = []
         for i in range(int(max_ind)):
-            if i < 0:
-                continue
-
-            idx0 = np.asarray(ind == i).nonzero()
-            isempty = True if len(idx0) < 1 else False
+            if res is None:
+                idx0 = windows[i]
+            else:
+                idx0 = np.flatnonzero(ind == i)
+            isempty = idx0.size == 0
 
             if dim1 < 2:
-                nd0 = np.nan if isempty else np.nanmean(data[idx0])
+                nd0 = np.nan if isempty else reduce_bin(data[idx0])
             else:
                 nd0 = []
                 for j in range(dim1):
-                    tmp = np.nan if isempty else np.nanmean(data[idx0, j])
+                    tmp = np.nan if isempty else reduce_bin(data[idx0, j])
                     nd0.append(tmp)
 
             new_data.append(nd0)
@@ -187,11 +201,11 @@ def avg_data(names, trange=None, res=None, width=None,
                 # The following processes v, v1, v2, v3
                 dime1 = len(d[ii][0])
                 if dime1 < 2:
-                    nd1 = np.nan if isempty else np.nanmean(d[ii][idx0])
+                    nd1 = np.nan if isempty else reduce_bin(d[ii][idx0])
                 else:
                     nd1 = []
                     for j in range(dime1):
-                        tmp = np.nan if isempty else np.nanmean(d[ii][idx0, j])
+                        tmp = np.nan if isempty else reduce_bin(d[ii][idx0, j])
                         nd1.append(tmp)
                 process_v[d._fields[ii]].append(nd1)
 
