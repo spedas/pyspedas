@@ -513,6 +513,13 @@ class CotransTestCases(unittest.TestCase):
         assert_allclose(np.mod(mlt, 24.), [12., 18., 0., 6.],
                         atol=1e-12)
 
+    def test_mlt_single_position(self):
+        """One position given as plain numbers returns one MLT."""
+        for x, y, expected in ((1., 0., 12.), (0., 1., 18.), (0., -1., 6.), (-1., -1., 3.)):
+            mlt = sm2mlt(x, y, 0.)
+            self.assertTrue(np.isscalar(mlt))
+            assert_allclose(mlt, expected, atol=1e-12)
+
     def test_mlt(self):
         """Test sm2mlt.
 

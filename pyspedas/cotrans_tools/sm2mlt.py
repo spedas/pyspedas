@@ -38,7 +38,7 @@ def sm2mlt(x_sm, y_sm, z_sm):
     # Calculate initial MLT
     mlt_0 = 12.0 + phi * 24.0 / (2.0 * np.pi)
 
-    # Fix MLTs greater than 24
-    mlt_0[mlt_0 > 24.0] -= 24.0
+    # Fix MLTs greater than 24 ([()] keeps a scalar for a single position)
+    mlt_0 = np.where(mlt_0 > 24.0, mlt_0 - 24.0, mlt_0)[()]
 
     return mlt_0
