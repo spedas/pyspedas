@@ -41,7 +41,7 @@ def spd_pgs_regrid(data, regrid_dimen):
     theta_grid = np.repeat(np.reshape(theta_angles, [n_bins_grid, 1]), n_energy, axis=1).T
 
     d_phi_grid = np.zeros([n_energy, n_bins_grid]) + d_phi_grid
-    d_theta_grid = np.zeros([n_energy, n_bins_grid]) + d_phi_grid
+    d_theta_grid = np.zeros([n_energy, n_bins_grid]) + d_theta_grid
 
     data_grid = np.zeros([n_energy, n_bins_grid])
     bins_grid = np.zeros([n_energy, n_bins_grid])
