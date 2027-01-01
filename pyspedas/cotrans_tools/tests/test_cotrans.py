@@ -513,6 +513,27 @@ class CotransTestCases(unittest.TestCase):
         assert_allclose(np.mod(mlt, 24.), [12., 18., 0., 6.],
                         atol=1e-12)
 
+    def test_sm2mlt_scalar_and_poles(self):
+        """Support scalar coordinates, preserve 1-element array shape, and handle poles."""
+        for coords, expected in (
+            ((6.6, 0.0, 0.0), 12.0),
+            ((0.0, 6.6, 0.0), 18.0),
+            ((0.0, -6.6, 0.0), 6.0),
+            ((-6.6, -1.0, 0.0), sm2mlt([-6.6], [-1.0], [0.0])[0]),
+        ):
+            val = sm2mlt(*coords)
+            self.assertTrue(np.isscalar(val))
+            assert_allclose(val, expected, atol=1e-12)
+
+        pole_val = sm2mlt(0.0, 0.0, 1.0)
+        self.assertTrue(np.isscalar(pole_val))
+        self.assertTrue(np.isnan(pole_val))
+
+        one_elem = sm2mlt([0.0], [-6.6], [0.0])
+        self.assertIsInstance(one_elem, np.ndarray)
+        self.assertEqual(one_elem.shape, (1,))
+        assert_allclose(one_elem, [6.0], atol=1e-12)
+
     def test_mlt(self):
         """Test sm2mlt.
 
