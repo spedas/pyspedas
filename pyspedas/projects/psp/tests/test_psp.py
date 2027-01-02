@@ -1,7 +1,7 @@
 import os
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 import numpy as np
 from pyspedas.projects.psp.config import CONFIG
 from pyspedas.tplot_tools import data_exists
@@ -223,24 +223,26 @@ class LoadTestCases(unittest.TestCase):
         self.assertTrue(data_exists('pre_psp_spi_DENS_suf'))
 
     def _check_local_span_files(self, loader, level, filenames):
-        """
-        Put one file per datatype in a local data tree laid out like SPDF, then
-        check that no_update=True returns only the file for the requested datatype.
-        """
+        """Select versions per day and datatype from a synthetic SPDF cache."""
         with tempfile.TemporaryDirectory() as data_dir:
             paths = {}
             for datatype, stem in filenames.items():
                 folder = os.path.join(data_dir, 'sweap', loader.__name__, level, datatype, '2024')
                 os.makedirs(folder)
-                paths[datatype] = os.path.join(folder, f'psp_swp_{stem}_20240330_v04.cdf')
-                open(paths[datatype], 'w').close()
+                paths[datatype] = {}
+                for stamp in ('20240330_v04', '20240330_v03', '20240331_v05', '20240331_v03'):
+                    path = os.path.join(folder, f'psp_swp_{stem}_{stamp}.cdf')
+                    open(path, 'w').close()
+                    paths[datatype][stamp] = path
 
             with patch.dict(CONFIG, {'local_data_dir': data_dir}):
-                for datatype, path in paths.items():
-                    with self.subTest(datatype=datatype):
-                        files = loader(trange=['2024-03-30', '2024-03-31'], datatype=datatype,
-                                       level=level, no_update=True, downloadonly=True)
-                        self.assertEqual(files, [path])
+                for datatype, files in paths.items():
+                    options = dict(trange=['2024-03-30', '2024-04-01'], datatype=datatype,
+                                   level=level, no_update=True, downloadonly=True)
+                    with self.subTest(datatype=datatype, version='latest'):
+                        self.assertEqual(loader(**options), [files['20240330_v04'], files['20240331_v05']])
+                    with self.subTest(datatype=datatype, version='v03'):
+                        self.assertEqual(loader(version='v03', **options), [files['20240330_v03'], files['20240331_v03']])
 
     def test_spi_no_update_selects_datatype(self):
         # Issue 1609: requests for protons (sf00) returned the alpha (sf0a) file
@@ -267,6 +269,48 @@ class LoadTestCases(unittest.TestCase):
             'spa_sf1_32e': 'spa_sf1_l2_32e',
             'spb_sf1_32e': 'spb_sf1_l2_32e',
         })
+
+    def test_spi_no_update_ignores_other_moments(self):
+        # A newer alpha or instrument-frame file is not a substitute for proton moments.
+        with tempfile.TemporaryDirectory() as data_dir, patch.dict(CONFIG, local_data_dir=data_dir):
+            def cache(datatype, filename):
+                folder = os.path.join(data_dir, 'sweap', 'spi', 'l3', datatype, '2024')
+                os.makedirs(folder, exist_ok=True)
+                path = os.path.join(folder, filename)
+                open(path, 'w').close()
+                return path
+
+            options = dict(trange=['2024-03-30', '2024-03-31'], datatype='spi_sf00_l3_mom',
+                           level='l3', no_update=True, downloadonly=True)
+            cache('spi_sf0a_l3_mom', 'psp_swp_spi_sf0a_l3_mom_20240330_v05.cdf')
+            cache('spi_sf00_mom_inst', 'psp_swp_spi_sf00_l3_mom_inst_20240330_v06.cdf')
+            self.assertEqual(pyspedas.projects.psp.spi(**options), [])
+
+            cache('spi_sf00_l3_mom', 'psp_swp_spi_sf00_l3_mom_20240330_v03.cdf')
+            expected = cache('spi_sf00_l3_mom', 'psp_swp_spi_sf00_l3_mom_20240330_v04.cdf')
+            self.assertEqual(pyspedas.projects.psp.spi(**options), [expected])
+
+    def test_spi_remote_listing_selects_product(self):
+        # Exercise the downloader's real wildcard selection without a network request.
+        expected = 'psp_swp_spi_sf00_l3_mom_20240330_v04.cdf'
+        names = [
+            expected,
+            'psp_swp_spi_sf00_l3_mom_20240330_v03.cdf',
+            'psp_swp_spi_sf0a_l3_mom_20240330_v05.cdf',
+            'psp_swp_spi_sf00_l3_mom_inst_20240330_v06.cdf',
+        ]
+        listing = Mock(status_code=200, text=''.join(f'<a href="{name}">{name}</a>' for name in names))
+        with (
+            tempfile.TemporaryDirectory() as data_dir,
+            patch.dict(CONFIG, local_data_dir=data_dir, remote_data_dir='https://example.test/', no_download=False),
+            patch('requests.Session.get', return_value=listing) as get_index,
+            patch('pyspedas.utilities.download.sleep'),
+            patch('pyspedas.utilities.download.download_file', side_effect=lambda **kwargs: kwargs['filename']),
+        ):
+            files = pyspedas.projects.psp.spi(trange=['2024-03-30', '2024-03-31'], datatype='spi_sf00_l3_mom',
+                                              level='l3', downloadonly=True)
+            self.assertEqual(get_index.call_args.args[0], 'https://example.test/sweap/spi/l3/spi_sf00_l3_mom/2024/')
+            self.assertEqual([os.path.basename(path) for path in files], [expected])
 
     def test_load_epihi_data(self):
         epihi_vars = pyspedas.projects.psp.epihi(trange=['2018-11-5', '2018-11-5/06:00'], datatype='let1_rates1h', level='l2')
